@@ -273,11 +273,16 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
 .danger{color:var(--red);border-color:var(--red)}
 .btn.ghost.danger{color:var(--red);border-color:var(--red)}
 .tag{display:inline-block;background:var(--blue-soft);color:var(--navy);border-radius:6px;padding:2px 7px;font-size:11px;white-space:nowrap}
+.tag.warn{background:#FDEBD8;color:#9A4A06;margin-left:4px}
 .delday{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:7px;
   width:26px;height:26px;line-height:1;font-size:13px;cursor:pointer;margin-left:6px}
 .delday:hover{border-color:var(--red);color:var(--red)}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .filters select,.filters input{padding:9px 11px;font-size:14px}
+.fcell{display:flex;flex-direction:column;gap:3px}
+.fcell > span{font-size:11px;color:var(--muted);padding-left:2px}
+.fcell > input{width:100%}
+.fcell.nr{grid-column:1}   /* ดันช่องวันที่ลงบรรทัดใหม่ สองช่องจะได้อยู่คู่กัน */
 .bars{margin-top:6px}
 .bar{margin-bottom:9px}
 .bar .lb{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:4px}
@@ -618,8 +623,8 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
           <select id="a-f-venue"><option value="">ทุกจุด</option></select>
           <select id="a-f-status"><option value="">ทุกสถานะ</option></select>
           <select id="a-f-entry"><option value="">ทุกกลุ่ม</option></select>
-          <input id="a-f-from" type="date">
-          <input id="a-f-to" type="date">
+          <div class="fcell nr"><span>ตั้งแต่วันที่</span><input id="a-f-from" type="date"></div>
+          <div class="fcell"><span>ถึงวันที่</span><input id="a-f-to" type="date"></div>
         </div>
         <div class="scroll"><table class="tbl" id="a-table"></table></div>
         <p class="tot" id="a-manual-note"></p>
@@ -3415,6 +3420,15 @@ async function saveDay(){
   });
   rec.totalShops = rec['d-m-shops'] + rec['d-e-shops'];
   rec.prizes     = prizeTally;
+
+  /* ชื่อตลาดถูกเติมให้จากตารางเดินทางตั้งแต่เปิดหน้า กดบันทึกเลยโดยไม่พิมพ์เลขก็ผ่าน
+     แล้วในรายงานจะเห็นเป็นศูนย์ทั้งแถว ทั้งที่วันนั้นมีคนลงทะเบียนเป็นร้อย
+     ถามก่อนหนึ่งครั้ง จะได้ไม่มานั่งไล่ย้อนหลังตอนปิดทริป                     */
+  const typed = ROUNDF.reduce((n,k)=> n + dayNum(rec,k), 0) + prizeSum(prizeTally);
+  if(!typed && (dayLeads(d).length || dayTrades(d).length)
+     && !confirm('ยังไม่ได้กรอกตัวเลขสักช่อง ทั้งร้านค้า แก้วชิม และของที่แจก\n\n'
+       + 'วันนี้มีคนลงทะเบียน ' + dayLeads(d).length + ' คน บันทึกแลกของ ' + dayTrades(d).length + ' ราย\n'
+       + 'กด ตกลง = บันทึกเป็นศูนย์ทั้งวัน · กด ยกเลิก = กลับไปกรอกก่อน')) return;
   LS.set('day_'+d, rec);
   const btn = $('d-save'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
   try{
@@ -3760,7 +3774,9 @@ async function renderTripReport(){
         <td><b>${dayNum(v,'shops')}</b></td>
         ${couponOn() ? `<td>${dayNum(v,'coupon')}</td>` : ''}
         <td>${dayNum(v,'premium')}</td>
-        <td style="white-space:nowrap">${n ? '<span class="tag">ดู '+n+' ราย</span>' : ''}<button class="delday" data-del="${esc(v.date)}" title="ลบบันทึกของวันนี้">✕</button></td>
+        <td style="white-space:nowrap">${n ? '<span class="tag">ดู '+n+' ราย</span>' : ''}${
+          n && !ROUNDF.reduce((t,k)=>t+dayNum(v,k),0) ? '<span class="tag warn">ยังไม่กรอกเลข</span>' : ''
+        }<button class="delday" data-del="${esc(v.date)}" title="ลบบันทึกของวันนี้">✕</button></td>
       </tr>`;
     }).join('')
       + `<tr><td colspan="3"><b>รวมทั้งหมด</b></td><td><b>${sum('d-m-shops')}</b></td>
