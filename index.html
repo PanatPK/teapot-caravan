@@ -3438,6 +3438,13 @@ async function saveDay(){
   rec.totalShops = rec['d-m-shops'] + rec['d-e-shops'];
   rec.prizes     = prizeTally;
 
+  /* เผลอเลื่อนวันที่ไปวันที่ยังไม่เริ่มงาน แล้วกดบันทึก จะมีแถวเปล่าโผล่ในชีต
+     ต้องไปตามลบทั้งในแอปและในชีต ถามไว้ก่อนตั้งแต่ตอนกด ประหยัดกว่า   */
+  if(!(CFG.schedule||[]).some(x=>x.date === d)
+     && !confirm('วันที่ ' + thaiDate(d) + ' ไม่มีอยู่ในตารางเดินทาง\n\n'
+       + 'บันทึกแล้วจะมีแถวใหม่โผล่ในชีตด้วย\n'
+       + 'กด ตกลง = ยืนยันว่าวันนี้ออกงานจริง · กด ยกเลิก = เลือกวันใหม่')) return;
+
   /* ชื่อตลาดถูกเติมให้จากตารางเดินทางตั้งแต่เปิดหน้า กดบันทึกเลยโดยไม่พิมพ์เลขก็ผ่าน
      แล้วในรายงานจะเห็นเป็นศูนย์ทั้งแถว ทั้งที่วันนั้นมีคนลงทะเบียนเป็นร้อย
      ถามก่อนหนึ่งครั้ง จะได้ไม่มานั่งไล่ย้อนหลังตอนปิดทริป                     */
@@ -3778,7 +3785,7 @@ async function renderTripReport(){
 
   $('d-report').innerHTML =
     `<thead><tr><th>วันที่</th><th>จังหวัด</th><th>ตลาดเช้า</th><th>เช้า</th>
-      <th>ตลาดเย็น</th><th>เย็น</th><th>รวม</th>${couponOn() ? '<th>คูปอง</th>' : ''}<th>พรีเมียม</th><th></th></tr></thead><tbody>` +
+      <th>ตลาดเย็น</th><th>เย็น</th><th>รวม</th>${couponOn() ? '<th>คูปอง</th>' : ''}<th>พรีเมียม</th><th>ลบ</th></tr></thead><tbody>` +
     (days.length ? days.map(v=>{
       const n = leads.filter(l=> dayOf(l) === v.date).length;
       return `<tr class="drow" data-day="${esc(v.date)}">
