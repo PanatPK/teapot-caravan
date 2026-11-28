@@ -968,6 +968,12 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <textarea id="set-bsweet" rows="7"></textarea>
       <label>ข้นจืด</label>
       <textarea id="set-bplain" rows="7"></textarea>
+
+      <label>คำที่พิมพ์แล้วให้ยุบเข้ายี่ห้อข้างบน
+        <span class="opt">(บรรทัดละยี่ห้อ รูปแบบ ชื่อมาตรฐาน = คำที่พิมพ์, คำที่พิมพ์)</span></label>
+      <textarea id="set-balias" rows="7"></textarea>
+      <p class="sub" style="margin:8px 0 0">เจอยี่ห้อที่สะกดแปลกในรายงาน เอามาใส่ตรงนี้
+        แล้วกดบันทึก ยอดเก่าจะยุบรวมให้เองทันที ไม่ต้องไปตามแก้ทีละรายการ</p>
     </div>
 
     <div class="card fold" data-fold="s-items">
@@ -1060,7 +1066,8 @@ const FILE_CFG = (typeof TEAPOT_CONFIG !== 'undefined' && TEAPOT_CONFIG)
 const EDITABLE = ['brand','schedule','venues','statusOptions','shopTypeOptions',
                   'dailyCupsOptions','tradeBrands','tradeRule','pdpaText','packaging',
                   'recipes','lineUrl','lineLabel','fbUrl','fbLabel','driveFolders',
-                  'brandOptions','entryPoints','tradeIn','tradeOut','premiumItems','gamePrizes','kpi'];
+                  'brandOptions','brandAliases','entryPoints','tradeIn','tradeOut',
+                  'premiumItems','gamePrizes','kpi'];
 /* ค่าจากไฟล์ระบบทับไฟล์เนื้อหาเสมอ อัปไฟล์เนื้อหาใหม่จึงลบ firebase ทิ้งไม่ได้ */
 const SYS_KEYS = ['firebase','collections','adminPin','sheetUrl','sheetToken','sheetDocUrl'];
 let CFG = Object.assign({}, FILE_CFG);
@@ -2801,7 +2808,7 @@ function setMulti(boxId, picked){
    ไม่ตรงอะไรเลยคืนตามที่พิมพ์ จะได้ไม่ไปกลืนยี่ห้อใหม่ที่ระบบยังไม่รู้จัก */
 let brandMapCache = null, brandMapFrom = null;
 function brandMap(){
-  const src = JSON.stringify(CFG.brandOptions || {});
+  const src = JSON.stringify([CFG.brandOptions || {}, CFG.brandAliases || {}]);
   if(brandMapCache && brandMapFrom === src) return brandMapCache;
   const key = v => String(v||'').toLowerCase().replace(/\s+/g,' ').trim();
   const map = {};
@@ -2811,6 +2818,13 @@ function brandMap(){
     map[key(full)] = full;
     const m = full.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
     if(m){ map[key(m[1])] = full; map[key(m[2])] = full; }
+  });
+  /* คำที่สตาฟพิมพ์เองแล้วสะกดไม่ตรง ยุบเข้าชื่อมาตรฐานตามตารางในไฟล์เนื้อหา
+     ชื่อมาตรฐานต้องมีอยู่ในลิสต์ยี่ห้อจริง ไม่งั้นข้ามไป กันพิมพ์ผิดแล้วสร้างยี่ห้อผี */
+  const AL = CFG.brandAliases || {};
+  Object.keys(AL).forEach(std=>{
+    const full = map[key(std)] || String(std).trim();
+    (AL[std] || []).forEach(a=>{ const k = key(a); if(k && !map[k]) map[k] = full; });
   });
   brandMapCache = map; brandMapFrom = src;
   return map;
@@ -3934,6 +3948,7 @@ function openSettings(fromFile){
     pdpaText:     src.pdpaText || '',
     schedule:     clone(src.schedule || []),
     brandOptions: clone(src.brandOptions || {sweet:[],plain:[]}),
+    brandAliases: clone(src.brandAliases || {}),
     packaging:    clone(src.packaging || []),
     recipes:      clone(src.recipes || []),
     tradeIn:      clone(src.tradeIn || []),
@@ -3962,6 +3977,8 @@ function openSettings(fromFile){
   $('set-pdpa').value   = ed.pdpaText;
   $('set-bsweet').value = (ed.brandOptions.sweet||[]).join('\n');
   $('set-bplain').value = (ed.brandOptions.plain||[]).join('\n');
+  $('set-balias').value = Object.keys(ed.brandAliases || {})
+    .map(k => k + ' = ' + (ed.brandAliases[k] || []).join(', ')).join('\n');
   openRecipeIdx = -1;
   sortSched(); drawSched(); drawPack(); drawRecipes();
   initFolds();
@@ -4135,6 +4152,14 @@ function collectSettings(){
   ed.brand.subtitle  = $('set-sub').value.trim();
   ed.pdpaText        = $('set-pdpa').value.trim();
   ed.brandOptions    = { sweet: lines($('set-bsweet').value), plain: lines($('set-bplain').value) };
+  /* แปลงกลับเป็นออบเจกต์ บรรทัดไหนไม่มีเครื่องหมาย = ข้ามไป ไม่ทำให้ทั้งก้อนพัง */
+  ed.brandAliases    = {};
+  lines($('set-balias').value).forEach(ln=>{
+    const i = ln.indexOf('=');  if(i < 1) return;
+    const std = ln.slice(0,i).trim();
+    const al  = ln.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean);
+    if(std && al.length) ed.brandAliases[std] = al;
+  });
   ed.tradeIn      = lines($('set-tin').value);
   ed.tradeOut     = lines($('set-tout').value);
   ed.premiumItems = [];   /* รวมมาไว้ใน tradeOut หมดแล้ว */
@@ -4142,7 +4167,8 @@ function collectSettings(){
   ed.recipes.forEach((r,i)=>{ if(!r.id) r.id = 'r' + Date.now() + i; });
   return {
     brand: ed.brand, pdpaText: ed.pdpaText, schedule: ed.schedule,
-    brandOptions: ed.brandOptions, packaging: ed.packaging, recipes: ed.recipes,
+    brandOptions: ed.brandOptions, brandAliases: ed.brandAliases,
+    packaging: ed.packaging, recipes: ed.recipes,
     tradeIn: ed.tradeIn, tradeOut: ed.tradeOut,
     premiumItems: ed.premiumItems, gamePrizes: ed.gamePrizes,
     lineUrl: $('set-line').value.trim(), lineLabel: $('set-linelb').value.trim(),
