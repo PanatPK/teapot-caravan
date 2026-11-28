@@ -1038,12 +1038,16 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
     <select id="le-round">
       <option value="">ไม่ระบุ</option><option>เช้า</option><option>เย็น</option>
     </select>
+    <label>วันที่</label>
+    <input id="le-day" type="date">
     <label class="consent" for="le-manual" style="font-weight:400;margin-top:16px">
       <input id="le-manual" type="checkbox">
       <span>รายชื่อนี้ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน ติ๊กแล้วชื่อจะขึ้นเป็นสีน้ำเงินในรายการ</span>
     </label>
     <p class="foot" style="margin:10px 0 0;text-align:left">แก้จุดเผื่อคนลงทะเบียนตอนกำลังย้ายจุด
-      แล้วระบบจับไปลงจุดเดิม รายการแลกของของคนนี้จะย้ายตามให้เอง</p>
+      แล้วระบบจับไปลงจุดเดิม รายการแลกของของคนนี้จะย้ายตามให้เอง
+      <br>แก้วันที่เผื่อคนลงทะเบียนหลังเที่ยงคืน ระบบจะนับเป็นวันถัดไป
+      ทั้งที่เป็นรอบเย็นของเมื่อวาน ย้ายแล้วยอดในชีตขยับตามให้</p>
     <div class="err-msg" id="le-err"></div>
     <button class="btn" id="le-save">บันทึก</button>
     <button class="btn ghost sm" id="le-cancel">ยกเลิก</button>
@@ -2253,7 +2257,12 @@ function openLeadEdit(id){
   const l = leads.find(x => (x._id || x.localId) === id);
   if(!l) return;
   editLead = l;
-  $('le-meta').textContent = 'ลงทะเบียนเมื่อ ' + dayOf(l);
+  /* โชว์เวลาจริงที่ยิงเข้าระบบ ใช้ตัดสินว่าควรย้ายไปวันไหน
+     คนที่กดตอนตีหนึ่ง จะเห็นเลยว่าเป็นรอบเย็นของเมื่อวาน */
+  const st = l.createdAt ? new Date(l.createdAt) : null;
+  $('le-meta').textContent = 'เข้าระบบเมื่อ '
+    + (st && !isNaN(st) ? st.toLocaleString('th-TH', { dateStyle:'medium', timeStyle:'short' })
+                        : dayOf(l));
   $('le-name').value  = l.name  || '';
   $('le-phone').value = l.phone || '';
 
@@ -2262,6 +2271,7 @@ function openLeadEdit(id){
   $('le-venue').innerHTML = '<option value="">ไม่ระบุ</option>'
     + vs.map(v=>`<option${v === l.venue ? ' selected' : ''}>${esc(v)}</option>`).join('');
   $('le-round').value = l.round || '';
+  $('le-day').value   = dayOf(l) || '';
   $('le-manual').checked = l.source === 'manual';
   $('le-err').classList.remove('on');
   openSheet('leadsheet');
@@ -2276,6 +2286,8 @@ async function saveLeadEdit(){
   const phone = $('le-phone').value.trim();
   const venue = $('le-venue').value;
   const round = $('le-round').value;
+  const day   = $('le-day').value;
+  const wasDay = dayOf(editLead);
   /* ติ๊กไว้ = ทีมเก็บมาเอง ไม่ติ๊ก = มาจากการสแกน
      ใช้ย้อนไปติดธงให้รายชื่อที่คีย์ไว้ก่อนมีฟีเจอร์นี้ได้ด้วย */
   const source = $('le-manual').checked ? 'manual' : '';
@@ -2283,10 +2295,11 @@ async function saveLeadEdit(){
   err.classList.remove('on');
   if(name.length < 2){ err.textContent='ใส่ชื่อก่อน'; err.classList.add('on'); return; }
   if(digits.length < 9){ err.textContent='เบอร์โทรไม่ครบ'; err.classList.add('on'); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)){ err.textContent='เลือกวันที่ก่อน'; err.classList.add('on'); return; }
 
   const btn = $('le-save'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
   try{
-    const patch = { name, phone, venue, round, source };
+    const patch = { name, phone, venue, round, source, day };
     if(db && editLead._id){
       await FS.updateDoc(FS.doc(db, COL.leads, editLead._id), patch);
     }
@@ -2301,9 +2314,9 @@ async function saveLeadEdit(){
     /* รายการแลกของเก็บชื่อจุดของตัวเองไว้ตอนบันทึก ย้ายตามให้ด้วย
        ไม่งั้นแก้จุดในรายชื่อแล้วหน้าแลกของยังอ้างจุดเก่า */
     await Promise.all(trades.filter(t => t.leadId === key).map(async t=>{
-      t.leadName = name; t.venue = venue; t.round = round;
+      t.leadName = name; t.venue = venue; t.round = round; t.day = day;
       if(db && t._id){
-        try{ await FS.updateDoc(FS.doc(db, COL.trades, t._id), { leadName:name, venue, round }); }
+        try{ await FS.updateDoc(FS.doc(db, COL.trades, t._id), { leadName:name, venue, round, day }); }
         catch(e){ console.warn(e); }
       }
     }));
@@ -2311,7 +2324,11 @@ async function saveLeadEdit(){
     if(me && (me.docId || me.localId) === key){
       Object.assign(me, patch); LS.set('me', me);
     }
-    closeLeadEdit(); renderAdmin(); toast('แก้ข้อมูลแล้ว');
+    closeLeadEdit(); renderAdmin();
+    /* ย้ายวัน = ยอดขยับสองวันพร้อมกัน วันเก่าลด วันใหม่เพิ่ม
+       ยิงทั้งทริปรวดเดียว ง่ายกว่าไล่ยิงทีละวันแล้วตัวหลังไปทับคิวตัวแรก */
+    if(day !== wasDay){ try{ await pushAutoAll(); }catch(e){ console.warn(e); } }
+    toast(day !== wasDay ? 'ย้ายไปวันที่ ' + thaiDate(day) + ' แล้ว' : 'แก้ข้อมูลแล้ว');
   }catch(e){
     err.textContent = e.code === 'permission-denied'
       ? 'รูลยังไม่อนุญาตให้แก้ ต้องแก้ allow update เป็น isAdmin()'
