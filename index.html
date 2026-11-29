@@ -1343,10 +1343,50 @@ let autoVenue = '';                              // ?v= ทับตาราง
 let VENUES    = [];
 function recomputeVenues(){
   autoVenue = PARAM_V || venueToday();
-  VENUES = (CFG.venues && CFG.venues.length)
-           ? CFG.venues
-           : [...new Set((CFG.schedule||[]).map(s=>s.venue))];
+  const raw = (CFG.venues && CFG.venues.length)
+              ? CFG.venues
+              : (CFG.schedule||[]).map(s=>s.venue);
+  /* ตัดจุดที่ซ้ำกันทั้งแบบตรงตัวและแบบต่างแค่ขีดคั่น เอาตัวแรกที่เจอเป็นหลัก */
+  const seen = {};
+  VENUES = [];
+  raw.filter(Boolean).forEach(v=>{
+    const t = String(v).replace(/\s+/g,' ').trim();
+    const i = t.search(/[—–-]/);
+    const k = (i < 0 ? t : t.slice(0,i).trim() + ' — ' + t.slice(i+1).trim()).toLowerCase();
+    if(!seen[k]){ seen[k] = 1; VENUES.push(t); }
+  });
+  venueMapCache = null;
 }
+
+/* ---------- ยุบชื่อจุดที่ต่างกันแค่ขีดคั่น ----------
+   ชื่อจุดเก็บเป็น "จังหวัด — ตลาด" ใช้ขีดยาว แต่เวลาแก้ตารางหน้างาน
+   คนพิมพ์ขีดสั้นบ้าง เว้นวรรคไม่เท่ากันบ้าง รายงานเลยแตกเป็นสองแถว
+   เทียบเฉพาะขีดตัวแรก ชื่อตลาดที่มีขีดอยู่ข้างในจึงไม่โดนแก้ตาม
+   เจอชื่อที่ตรงกับในตารางเดินทาง คืนชื่อตามตาราง ไม่เจอก็จัดรูปแบบให้  */
+function venueKey(v){
+  const t = String(v || '').replace(/\s+/g,' ').trim();
+  const i = t.search(/[—–-]/);
+  const c = i < 0 ? t : (t.slice(0,i).trim() + ' — ' + t.slice(i+1).trim());
+  return c.toLowerCase();
+}
+let venueMapCache = null, venueMapFrom = null;
+function venueMap(){
+  const src = JSON.stringify(VENUES);
+  if(venueMapCache && venueMapFrom === src) return venueMapCache;
+  const m = {};
+  VENUES.forEach(v=>{ const k = venueKey(v); if(k && !m[k]) m[k] = String(v).replace(/\s+/g,' ').trim(); });
+  venueMapCache = m; venueMapFrom = src;
+  return m;
+}
+function normVenue(v){
+  const t = String(v || '').replace(/\s+/g,' ').trim();
+  if(!t) return '';
+  const hit = venueMap()[venueKey(t)];
+  if(hit) return hit;
+  const i = t.search(/[—–-]/);
+  return i < 0 ? t : (t.slice(0,i).trim() + ' — ' + t.slice(i+1).trim());
+}
+
 recomputeVenues();
 applyStatic();
 let me = LS.get('me', null);
@@ -1517,7 +1557,9 @@ async function submitRegister(){
   if(!validPhone(phone)){ $('f-phone').classList.add('err'); err.textContent=T('กรุณากรอกเบอร์โทรให้ครบ'); err.classList.add('on'); return; }
   if(!chosenStatus){ err.textContent=T('กรุณาเลือกว่าคุณคือใคร'); err.classList.add('on'); return; }
 
-  const venue = autoVenue || $('f-venue').value;
+  /* ยุบชื่อจุดให้เป็นรูปแบบเดียวตั้งแต่ตอนบันทึก รายงานจะได้ไม่แตกสองแถว
+     เวลาตารางเดินทางถูกแก้ด้วยขีดสั้นบ้างขีดยาวบ้าง                      */
+  const venue = normVenue(autoVenue || $('f-venue').value);
   if(!venue){ err.textContent=T('กรุณาเลือกจุดที่เจอเรา'); err.classList.add('on'); $('f-venue').focus(); return; }
 
   const bSweet = brandVal('f-brand-sweet'), bPlain = brandVal('f-brand-plain');
@@ -2075,7 +2117,7 @@ async function loadAdmin(){
 }
 
 function fillFilters(){
-  const vs = [...new Set(leads.map(l=>l.venue).filter(Boolean))].sort();
+  const vs = [...new Set(leads.map(l=>normVenue(l.venue)).filter(Boolean))].sort();
   $('a-f-venue').innerHTML = '<option value="">ทุกจุด</option>' + vs.map(v=>`<option>${esc(v)}</option>`).join('');
   const ss = [...new Set(leads.map(l=>l.status).filter(Boolean))];
   $('a-f-status').innerHTML = '<option value="">ทุกสถานะ</option>' + ss.map(v=>`<option>${esc(v)}</option>`).join('');
@@ -2091,7 +2133,7 @@ function filtered(){
   const v = $('a-f-venue').value, s = $('a-f-status').value, g = $('a-f-entry').value;
   const from = $('a-f-from').value, to = $('a-f-to').value;
   return leads.filter(l=>{
-    if(v && l.venue !== v) return false;
+    if(v && normVenue(l.venue) !== v) return false;
     if(s && l.status !== s) return false;
     if(g && l.entry !== g) return false;
     const d = dayOf(l);
@@ -2160,13 +2202,13 @@ function renderAdmin(){
   const rows = filtered();
   $('a-total').textContent  = rows.length;
   $('a-shop').textContent   = rows.filter(l=>/ร้าน/.test(l.status||'')).length;
-  $('a-venues').textContent = new Set(rows.map(l=>l.venue).filter(Boolean)).size;
+  $('a-venues').textContent = new Set(rows.map(l=>normVenue(l.venue)).filter(Boolean)).size;
   $('a-calcs').textContent  = calcs.length;
   const tradedIds = new Set(trades.map(t=>t.leadId));
   $('a-trade-n').textContent = rows.filter(l=> tradedIds.has(l._id||l.localId)).length;
   $('a-visit-n').textContent = rows.filter(l=> !tradedIds.has(l._id||l.localId)).length;
 
-  const vc = {}; rows.forEach(l=>{ const k = l.venue||'ไม่ระบุ'; vc[k]=(vc[k]||0)+1; });
+  const vc = {}; rows.forEach(l=>{ const k = normVenue(l.venue) || 'ไม่ระบุ'; vc[k]=(vc[k]||0)+1; });
   bars($('a-venue-bars'), vc);
 
   const rc = {}; views.forEach(v=>{ const k = v.recipeName||v.recipeId||'—'; rc[k]=(rc[k]||0)+1; });
@@ -2229,7 +2271,7 @@ function renderAdmin(){
         <td>${esc(dayOf(l))}</td>
         <td${l.source === 'manual' ? ' class="manual"' : ''}>${esc(l.name)}</td>
         <td>${esc(l.phone)}</td>
-        <td>${l.venue?`<span class="tag">${esc(l.venue)}</span>`:''}</td>
+        <td>${l.venue?`<span class="tag">${esc(normVenue(l.venue))}</span>`:''}</td>
         <td>${esc(l.status||'')}</td>
         <td>${esc(l.shopName||'')}</td>
         <td>${esc(l.dailyCups||'')}</td>
@@ -2267,9 +2309,15 @@ function openLeadEdit(id){
   $('le-phone').value = l.phone || '';
 
   /* รายชื่อจุดเอาจากตารางเดินทาง บวกจุดที่เคยเก็บได้จริง เผื่อจุดเก่าที่ถอดออกจากตารางแล้ว */
-  const vs = [...new Set([].concat(VENUES, leads.map(x=>x.venue), [l.venue]).filter(Boolean))];
+  const cur = normVenue(l.venue);
+  const vs = [];
+  const seenV = {};
+  [].concat(VENUES, leads.map(x=>x.venue), [l.venue]).filter(Boolean).forEach(v=>{
+    const n = normVenue(v);
+    if(n && !seenV[n]){ seenV[n] = 1; vs.push(n); }
+  });
   $('le-venue').innerHTML = '<option value="">ไม่ระบุ</option>'
-    + vs.map(v=>`<option${v === l.venue ? ' selected' : ''}>${esc(v)}</option>`).join('');
+    + vs.map(v=>`<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
   $('le-round').value = l.round || '';
   $('le-day').value   = dayOf(l) || '';
   $('le-manual').checked = l.source === 'manual';
@@ -2428,8 +2476,8 @@ async function drawReport(){
   const T = trades.filter(t => dayOf(t) === day);
 
   /* จุดที่ออกบูธวันนั้น ดูจากตารางก่อน ถ้าไม่มีค่อยดูจากข้อมูลที่เก็บได้ */
-  const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => r.venue);
-  const seen    = [...new Set(L.map(l => l.venue).filter(Boolean))];
+  const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => normVenue(r.venue));
+  const seen    = [...new Set(L.map(l => normVenue(l.venue)).filter(Boolean))];
   const where   = (planned.length ? planned : seen);
   $('rp-where').textContent = where.length
     ? where.join('  ·  ') + (planned.length > 1 ? '  (วันนี้ ' + planned.length + ' รอบ)' : '')
@@ -2593,8 +2641,8 @@ async function dailyImage(theDay){
   const T = trades.filter(t => dayOf(t) === day);
   const tBy = k => T.filter(t => t.entry === k).length;
 
-  const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => r.venue);
-  const seen    = [...new Set(L.map(l => l.venue).filter(Boolean))];
+  const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => normVenue(r.venue));
+  const seen    = [...new Set(L.map(l => normVenue(l.venue)).filter(Boolean))];
   const where   = planned.length ? planned : seen;
   const stops   = where.length || 1;
 
@@ -2721,7 +2769,7 @@ function downloadCSV(){
   const body = rows.map(l=>{
     const d = new Date(l.createdAt||Date.now());
     return [dayOf(l), d.toLocaleTimeString('th-TH'),
-      l.name,l.phone,l.venue,l.status,
+      l.name,l.phone,normVenue(l.venue),l.status,
       ((CFG.entryPoints||{})[l.entry]||{}).name || '', l.brandSweet, l.brandPlain,
       (tradeOf(l)||{}).brought || '', (tradeOf(l)||{}).given || '', (tradeOf(l)||{}).premium || ''
     ].map(esc2).join(',');
@@ -2922,9 +2970,13 @@ function nwNeedsTradeIn(){
    ลงย้อนหลังได้ เปลี่ยนวันที่แล้วลิสต์จุดเปลี่ยนตาม จะได้ไม่ลงผิดจุด */
 function nwFillVenues(){
   const d  = $('nw-date').value || localDay();
-  const sc = (CFG.schedule||[]).filter(x=>x.date === d).map(x=>x.venue).filter(Boolean);
-  const all = [...new Set([].concat(sc, VENUES, leads.map(l=>l.venue)).filter(Boolean))];
-  const keep = $('nw-venue').value;
+  const sc = (CFG.schedule||[]).filter(x=>x.date === d).map(x=>normVenue(x.venue)).filter(Boolean);
+  const all = [];
+  const seenV = {};
+  [].concat(sc, VENUES, leads.map(l=>l.venue)).filter(Boolean).forEach(v=>{
+    const n = normVenue(v); if(n && !seenV[n]){ seenV[n] = 1; all.push(n); }
+  });
+  const keep = normVenue($('nw-venue').value);
   $('nw-venue').innerHTML = '<option value="">— เลือกจุด —</option>'
     + all.map(v=>`<option${v === keep ? ' selected' : ''}>${esc(v)}</option>`).join('');
   /* วันนั้นมีจุดเดียวในตาราง เลือกให้เลย สองจุดค่อยให้เลือกตามรอบ */
