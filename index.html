@@ -57,6 +57,16 @@ body{
 .card.fold>.foldbody{display:none}
 .card.fold.open>.foldbody{display:block;padding-bottom:18px}
 .card.fold.open>h2{border-bottom:1px solid var(--line);margin-bottom:14px}
+/* ---------- เลขหัวข้อ ----------
+   บอกน้องหน้างานทางโทรศัพท์ได้ว่า "หัวข้อที่ 3" ไม่ต้องอ่านชื่อยาว ๆ
+   ใช้ตัวนับของ CSS นับเอง เพิ่มหรือสลับการ์ดเมื่อไหร่ เลขขยับตามเอง
+   นับแยกกันระหว่างหน้าหลังบ้านกับหน้าแก้ไขเนื้อหา แต่ละหน้าเริ่มที่ 1    */
+#s-admin,#s-settings{counter-reset:fold}
+#s-admin .card.fold>h2::before,#s-settings .card.fold>h2::before{
+  counter-increment:fold;content:counter(fold);
+  flex:0 0 auto;width:24px;height:24px;border-radius:7px;
+  background:var(--navy);color:#fff;font-size:13px;font-weight:700;
+  display:flex;align-items:center;justify-content:center}
 label{display:block;font-size:15px;font-weight:600;margin:16px 0 7px}
 label .opt{font-weight:400;color:var(--muted)}
 textarea{resize:vertical;min-height:80px;line-height:1.5}
