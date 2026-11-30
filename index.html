@@ -1050,6 +1050,24 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
     </select>
     <label>วันที่</label>
     <input id="le-day" type="date">
+    <label>เขาคือใคร</label>
+    <select id="le-status"></select>
+
+    <label>ยี่ห้อข้นหวานที่ใช้อยู่</label>
+    <select id="le-sweet"></select>
+    <label>ยี่ห้อข้นจืดที่ใช้อยู่</label>
+    <select id="le-plain"></select>
+    <p class="tot" id="le-entry" style="margin:8px 0 0"></p>
+
+    <h2 style="margin:22px 0 0;font-size:16px">ของที่แลก</h2>
+    <p class="sub" style="margin:4px 0 0" id="le-tr-note"></p>
+    <label>นำมาแลก</label>
+    <div class="chips multi" id="le-brought"></div>
+    <label>ยี่ห้อที่นำมา</label>
+    <input id="le-tbrand" type="text" placeholder="เช่น Falcon">
+    <label>ของที่แจกไป</label>
+    <div class="chips multi" id="le-given"></div>
+
     <label class="consent" for="le-manual" style="font-weight:400;margin-top:16px">
       <input id="le-manual" type="checkbox">
       <span>รายชื่อนี้ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน ติ๊กแล้วชื่อจะขึ้นเป็นสีน้ำเงินในรายการ</span>
@@ -2330,9 +2348,40 @@ function openLeadEdit(id){
     + vs.map(v=>`<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
   $('le-round').value = l.round || '';
   $('le-day').value   = dayOf(l) || '';
+
+  /* สถานะกับยี่ห้อ เติมจากรายการในไฟล์เนื้อหา แล้วเผื่อค่าที่บันทึกไว้เดิม
+     ซึ่งอาจเป็นชื่อที่ถอดออกจากลิสต์ไปแล้ว จะได้ไม่โดนรีเซ็ตเงียบ ๆ     */
+  const opt = (id, arr, cur)=>{
+    const list = [...new Set([].concat(arr || [], cur ? [cur] : []).filter(Boolean))];
+    $(id).innerHTML = '<option value="">ไม่ระบุ</option>'
+      + list.map(v=>`<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  };
+  const BR = CFG.brandOptions || {};
+  opt('le-status', CFG.statusOptions || [], l.status || '');
+  opt('le-sweet',  BR.sweet || [], l.brandSweet || '');
+  opt('le-plain',  BR.plain || [], l.brandPlain || '');
+  leShowEntry();
+
+  /* รายการแลกของคนนี้ ไม่มีก็ให้ติ๊กเพิ่มได้เลย ระบบสร้างรายการใหม่ให้ */
+  const tr = tradeOf(l);
+  $('le-tr-note').textContent = tr
+    ? 'แก้ของที่รับมาและของที่แจกไปได้เลย'
+    : 'คนนี้ยังไม่มีรายการแลก ติ๊กของแล้วกดบันทึก ระบบจะสร้างรายการให้';
+  fillMulti('le-brought', CFG.tradeIn || [], tr ? listOf(tr,'brought') : []);
+  fillMulti('le-given',   giveList(),        tr ? givenAll(tr)         : []);
+  $('le-tbrand').value = tr ? (tr.brand || '') : '';
+
   $('le-manual').checked = l.source === 'manual';
   $('le-err').classList.remove('on');
   openSheet('leadsheet');
+}
+
+/* กลุ่มคิดจากยี่ห้อสองช่อง เปลี่ยนยี่ห้อเมื่อไหร่กลุ่มเปลี่ยนตามทันที
+   โชว์ให้เห็นก่อนกดบันทึก จะได้รู้ว่าแก้แล้วเขาย้ายกลุ่มไปอยู่ไหน       */
+function leShowEntry(){
+  const k  = entryOf($('le-sweet').value, $('le-plain').value);
+  const nm = ((CFG.entryPoints || {})[k] || {}).name || '';
+  $('le-entry').textContent = k ? 'กลุ่ม : ' + nm : 'กลุ่ม : ยังไม่ครบสองยี่ห้อ ระบบยังจัดกลุ่มไม่ได้';
 }
 
 function closeLeadEdit(){ dismissSheet(); }
@@ -2346,9 +2395,15 @@ async function saveLeadEdit(){
   const round = $('le-round').value;
   const day   = $('le-day').value;
   const wasDay = dayOf(editLead);
+  const wasEntry = editLead.entry || '';
+  const wasTrades = trades.filter(t => t.leadId === (editLead._id || editLead.localId)).length;
   /* ติ๊กไว้ = ทีมเก็บมาเอง ไม่ติ๊ก = มาจากการสแกน
      ใช้ย้อนไปติดธงให้รายชื่อที่คีย์ไว้ก่อนมีฟีเจอร์นี้ได้ด้วย */
   const source = $('le-manual').checked ? 'manual' : '';
+  const status = $('le-status').value;
+  const brandSweet = $('le-sweet').value;
+  const brandPlain = $('le-plain').value;
+  const entry = entryOf(brandSweet, brandPlain);
   const digits = phone.replace(/\D/g,'');
   err.classList.remove('on');
   if(name.length < 2){ err.textContent='ใส่ชื่อก่อน'; err.classList.add('on'); return; }
@@ -2357,7 +2412,7 @@ async function saveLeadEdit(){
 
   const btn = $('le-save'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
   try{
-    const patch = { name, phone, venue, round, source, day };
+    const patch = { name, phone, venue, round, source, day, status, brandSweet, brandPlain, entry };
     if(db && editLead._id){
       await FS.updateDoc(FS.doc(db, COL.leads, editLead._id), patch);
     }
@@ -2369,15 +2424,32 @@ async function saveLeadEdit(){
       ((x._id || x.localId) === key) ? Object.assign({}, x, patch) : x);
     LS.set('local_leads', mine);
 
-    /* รายการแลกของเก็บชื่อจุดของตัวเองไว้ตอนบันทึก ย้ายตามให้ด้วย
-       ไม่งั้นแก้จุดในรายชื่อแล้วหน้าแลกของยังอ้างจุดเก่า */
-    await Promise.all(trades.filter(t => t.leadId === key).map(async t=>{
-      t.leadName = name; t.venue = venue; t.round = round; t.day = day;
-      if(db && t._id){
-        try{ await FS.updateDoc(FS.doc(db, COL.trades, t._id), { leadName:name, venue, round, day }); }
-        catch(e){ console.warn(e); }
-      }
-    }));
+    /* ---------- รายการแลกของคนนี้ ----------
+       จุด รอบ วันที่ กลุ่ม ย้ายตามรายชื่อเสมอ ไม่งั้นรายงานอ้างจุดเก่า
+       ส่วนของที่รับมาและของที่แจกไป เอาตามที่ติ๊กใหม่ในกล่องนี้          */
+    const brought = multiVal('le-brought');
+    const given   = multiVal('le-given');
+    const tbrand  = brandsIn($('le-tbrand').value).join(' / ');
+    const trPatch = { leadName:name, venue, round, day, entry,
+                      broughtList:brought, givenList:given, premiumList:[],
+                      brought: brought[0] || '', given: given[0] || '',
+                      premium: '', brand: tbrand };
+    const mineTr = trades.filter(t => t.leadId === key);
+    if(mineTr.length){
+      await Promise.all(mineTr.map(async t=>{
+        Object.assign(t, trPatch);
+        if(db && t._id){
+          try{ await FS.updateDoc(FS.doc(db, COL.trades, t._id), trPatch); }
+          catch(e){ console.warn(e); }
+        }
+      }));
+    }else if(given.length || brought.length){
+      /* ยังไม่เคยมีรายการแลก แต่เพิ่งติ๊กของให้ สร้างรายการใหม่ให้เลย
+         จะได้ไม่ต้องไปเปิดหน้าโต๊ะแลกของซ้ำอีกรอบ                      */
+      const tr = Object.assign({ leadId:key, createdAt:new Date().toISOString() }, trPatch);
+      if(db){ try{ await FS.addDoc(FS.collection(db, COL.trades), tr); }catch(e){ console.warn(e); } }
+      trades.push(tr);
+    }
     LS.set('local_trades', trades);
     if(me && (me.docId || me.localId) === key){
       Object.assign(me, patch); LS.set('me', me);
@@ -2385,7 +2457,9 @@ async function saveLeadEdit(){
     closeLeadEdit(); renderAdmin();
     /* ย้ายวัน = ยอดขยับสองวันพร้อมกัน วันเก่าลด วันใหม่เพิ่ม
        ยิงทั้งทริปรวดเดียว ง่ายกว่าไล่ยิงทีละวันแล้วตัวหลังไปทับคิวตัวแรก */
-    if(day !== wasDay){ try{ await pushAutoAll(); }catch(e){ console.warn(e); } }
+    if(day !== wasDay || entry !== wasEntry || mineTr.length !== wasTrades){
+      try{ await pushAutoAll(); }catch(e){ console.warn(e); }
+    }
     toast(day !== wasDay ? 'ย้ายไปวันที่ ' + thaiDate(day) + ' แล้ว' : 'แก้ข้อมูลแล้ว');
   }catch(e){
     err.textContent = e.code === 'permission-denied'
@@ -4493,6 +4567,7 @@ $('a-table').onclick = e=>{
   if(l && confirm('ลบ "' + (l.name||'รายการนี้') + '" ออกถาวร?')) removeLeads([l]);
 };
 $('le-phone').oninput = e=>{ e.target.value = fmtPhone(e.target.value); };
+['le-sweet','le-plain'].forEach(id=> $(id).onchange = leShowEntry);
 $('le-save').onclick   = saveLeadEdit;
 $('le-cancel').onclick = closeLeadEdit;
 $('leadsheet').onclick = e=>{ if(e.target.id === 'leadsheet') dismissSheet(); };
