@@ -1020,6 +1020,14 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <button class="addbtn" id="set-add-recipe">+ เพิ่มสูตร</button>
     </div>
 
+    <div class="card fold" data-fold="s-status">
+      <h2>ตัวเลือก "เขาคือใคร"</h2>
+      <p class="sub">บรรทัดละหนึ่งตัวเลือก เรียงตามลำดับที่อยากให้ขึ้นในฟอร์ม
+        บรรทัดที่มีคำว่า "ร้าน" หรือ "ขาย" ระบบจะถือว่าเป็นคนชงขาย
+        แล้วโชว์เงื่อนไขแลกของแบบพ่อค้าแม่ค้าให้ นอกนั้นถือว่าชงกินเอง</p>
+      <textarea id="set-status" rows="5"></textarea>
+    </div>
+
     <button class="btn" id="set-save">บันทึกขึ้นเซิร์ฟเวอร์</button>
     <button class="btn ghost sm" id="set-revert">ดึงเนื้อหาจากไฟล์ teapot-config.js มาใช้</button>
     <p class="foot">บันทึกแล้วทุกคนที่เปิดเว็บจะเห็นทันที ไม่ต้องอัปไฟล์</p>
@@ -4125,6 +4133,7 @@ function openSettings(fromFile){
     schedule:     clone(src.schedule || []),
     brandOptions: clone(src.brandOptions || {sweet:[],plain:[]}),
     brandAliases: clone(src.brandAliases || {}),
+    statusOptions: clone(src.statusOptions || []),
     packaging:    clone(src.packaging || []),
     recipes:      clone(src.recipes || []),
     tradeIn:      clone(src.tradeIn || []),
@@ -4153,6 +4162,7 @@ function openSettings(fromFile){
   $('set-pdpa').value   = ed.pdpaText;
   $('set-bsweet').value = (ed.brandOptions.sweet||[]).join('\n');
   $('set-bplain').value = (ed.brandOptions.plain||[]).join('\n');
+  $('set-status').value = (ed.statusOptions || []).join('\n');
   $('set-balias').value = Object.keys(ed.brandAliases || {})
     .map(k => k + ' = ' + (ed.brandAliases[k] || []).join(', ')).join('\n');
   openRecipeIdx = -1;
@@ -4340,6 +4350,7 @@ function collectSettings(){
   ed.tradeOut     = lines($('set-tout').value);
   ed.premiumItems = [];   /* รวมมาไว้ใน tradeOut หมดแล้ว */
   ed.gamePrizes   = lines($('set-prize').value);
+  ed.statusOptions = lines($('set-status').value);
   ed.recipes.forEach((r,i)=>{ if(!r.id) r.id = 'r' + Date.now() + i; });
   return {
     brand: ed.brand, pdpaText: ed.pdpaText, schedule: ed.schedule,
@@ -4347,6 +4358,7 @@ function collectSettings(){
     packaging: ed.packaging, recipes: ed.recipes,
     tradeIn: ed.tradeIn, tradeOut: ed.tradeOut,
     premiumItems: ed.premiumItems, gamePrizes: ed.gamePrizes,
+    statusOptions: ed.statusOptions,
     lineUrl: $('set-line').value.trim(), lineLabel: $('set-linelb').value.trim(),
     fbUrl: $('set-fb').value.trim(), fbLabel: $('set-fblb').value.trim(),
     driveFolders: parseFolders($('set-folders').value)
