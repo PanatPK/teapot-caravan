@@ -261,6 +261,16 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
 .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--sh)}
 .stat small{color:var(--muted);font-size:12px;display:block}
 .stat b{font-size:24px;font-variant-numeric:tabular-nums}
+.more{margin-top:10px}
+.more>button{background:none;border:0;color:var(--navy);font:inherit;font-size:13px;
+  font-weight:600;cursor:pointer;padding:6px 2px}
+.more>button::after{content:' ▾'}
+.more.on>button::after{content:' ▴'}
+.more .srow{display:flex;justify-content:space-between;gap:10px;padding:7px 2px;
+  font-size:14px;border-top:1px solid var(--line)}
+.more .srow b{font-variant-numeric:tabular-nums}
+.more .srow.sub{color:var(--muted);padding-left:12px}
+.more .srow.hr{border-top:1px solid var(--line);margin-top:6px;padding-top:11px}
 .tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
 .tbl th{text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .tbl td{padding:9px 8px;border-bottom:1px solid #EEF2F6;vertical-align:top;white-space:nowrap}
@@ -577,11 +587,16 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
     <div id="admin-body" style="display:none">
       <div class="stats">
         <div class="stat"><small>ผู้ลงทะเบียนทั้งหมด</small><b id="a-total">0</b></div>
-        <div class="stat"><small>เจ้าของร้าน</small><b id="a-shop">0</b></div>
+        <div class="stat"><small id="a-shop-label">เจ้าของร้าน</small><b id="a-shop">0</b></div>
         <div class="stat"><small>จุดที่เก็บได้</small><b id="a-venues">0</b></div>
-        <div class="stat"><small>แลกแล้ว</small><b id="a-trade-n">0</b></div>
-        <div class="stat"><small>ยังไม่ได้แลก</small><b id="a-visit-n">0</b></div>
-        <div class="stat"><small>คิดต้นทุนแล้ว</small><b id="a-calcs">0</b></div>
+        <div class="stat"><small id="a-trade-label">แลกแล้ว</small><b id="a-trade-n">0</b></div>
+      </div>
+
+      <!-- สี่ช่องข้างบนโชว์เฉพาะกลุ่มเป้าหมายหลัก คือร้านเครื่องดื่ม
+           ตัวเลขอย่างอื่นยังนับครบทุกตัว แค่พับไว้ในนี้ กดดูได้ตลอด -->
+      <div class="more" id="a-status-wrap">
+        <button type="button" id="a-status-btn">ดูตัวเลขทั้งหมด</button>
+        <div id="a-status-list" style="display:none"></div>
       </div>
 
       <div class="card fold" id="qr-card" data-fold="qr">
@@ -2237,12 +2252,41 @@ function renderAdmin(){
 
   const rows = filtered();
   $('a-total').textContent  = rows.length;
-  $('a-shop').textContent   = rows.filter(l=>/ร้าน/.test(l.status||'')).length;
+  /* ---------- เจ้าของร้าน ----------
+     ช่องใหญ่โชว์เฉพาะร้านเครื่องดื่ม ซึ่งเป็นกลุ่มเป้าหมายหลักของงาน
+     เอาตัวเลือกแรกในรายการ "เขาคือใคร" เป็นตัวหลักเสมอ
+     แก้ชื่อตัวเลือกจากหลังบ้านเมื่อไหร่ ป้ายกับตัวเลขขยับตามเอง ไม่ต้องแก้โค้ด
+     ร้านอื่น ๆ กับคนที่กำลังจะเปิดร้าน ยังนับครบ แค่พับไว้ใต้ปุ่มดูแยกตามสถานะ */
+  const SO   = (CFG.statusOptions || []);
+  const main = SO[0] || '';
+  const sc   = {};
+  rows.forEach(l=>{ const k = (l.status||'').trim() || 'ไม่ระบุ'; sc[k] = (sc[k]||0)+1; });
+  $('a-shop-label').textContent = main || 'เจ้าของร้าน';
+  $('a-shop').textContent = sc[main] || 0;
+
   $('a-venues').textContent = new Set(rows.map(l=>normVenue(l.venue)).filter(Boolean)).size;
-  $('a-calcs').textContent  = calcs.length;
+
+  /* ---------- แลกแล้ว ----------
+     ช่องใหญ่โชว์เฉพาะร้านเครื่องดื่มเหมือนช่องเจ้าของร้าน จะได้อ่านคู่กันได้ตรง ๆ
+     ว่าร้านเครื่องดื่มที่เก็บมาได้ แลกของไปแล้วกี่ราย                      */
   const tradedIds = new Set(trades.map(t=>t.leadId));
-  $('a-trade-n').textContent = rows.filter(l=> tradedIds.has(l._id||l.localId)).length;
-  $('a-visit-n').textContent = rows.filter(l=> !tradedIds.has(l._id||l.localId)).length;
+  const didTrade  = l => tradedIds.has(l._id || l.localId);
+  const tradeAll  = rows.filter(didTrade).length;
+  const tradeMain = rows.filter(l=> (l.status||'').trim() === main && didTrade(l)).length;
+  $('a-trade-label').textContent = main ? 'แลกแล้ว · ' + main : 'แลกแล้ว';
+  $('a-trade-n').textContent = main ? tradeMain : tradeAll;
+
+  /* เรียงตามลำดับในรายการก่อน แล้วค่อยตามด้วยสถานะแปลก ๆ ที่ไม่มีในรายการแล้ว */
+  const order = [...new Set([].concat(SO, Object.keys(sc)))].filter(k=> sc[k]);
+  const shopN = order.filter(k=> /ร้าน|ขาย/.test(k)).reduce((n,k)=> n + sc[k], 0);
+  const srow = (label, val, cls) =>
+    `<div class="srow${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><b>${val}</b></div>`;
+  $('a-status-list').innerHTML =
+    order.map(k=> srow(k, sc[k], k === main ? '' : 'sub')).join('')
+    + srow('รวมที่เกี่ยวกับร้านค้า', shopN)
+    + srow('แลกแล้ว ทุกสถานะ', tradeAll, 'hr')
+    + srow('ยังไม่ได้แลก', rows.length - tradeAll, 'sub')
+    + srow('คิดต้นทุนแล้ว', calcs.length, 'hr');
 
   const vc = {}; rows.forEach(l=>{ const k = normVenue(l.venue) || 'ไม่ระบุ'; vc[k]=(vc[k]||0)+1; });
   bars($('a-venue-bars'), vc);
@@ -4624,6 +4668,11 @@ $('btn-clearq').onclick = ()=>{
   toast('ล้างรายการค้างแล้ว'); renderAdmin();
 };
 ['a-f-venue','a-f-status','a-f-entry','a-f-from','a-f-to'].forEach(id=> $(id).onchange = renderAdmin);
+$('a-status-btn').onclick = ()=>{
+  const w = $('a-status-wrap'), on = w.classList.toggle('on');
+  $('a-status-list').style.display = on ? 'block' : 'none';
+  $('a-status-btn').textContent = on ? 'ซ่อนรายละเอียด' : 'ดูแยกตามสถานะ';
+};
 
 initFirebase().then(async ok=>{
   if(ok){ flushQueue(); await loadRemoteConfig(); }
