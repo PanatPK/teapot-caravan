@@ -1150,8 +1150,16 @@ const $  = id => document.getElementById(id);
 })();
 /* วันที่ตามเวลาไทยในเครื่องผู้ใช้ ไม่ใช่ UTC
    ถ้าใช้ UTC งานรอบเย็นหลัง 17:00 จะถูกนับเป็นของเมื่อวาน */
+/* ---------- วันของงาน ไม่ใช่วันตามนาฬิกา ----------
+   รอบเย็นเลิกดึก บางคืนเก็บของเสร็จเลยเที่ยงคืนไปแล้ว
+   ถ้านับตามนาฬิกาตรง ๆ คนที่สแกนหรือรายการแลกที่บันทึกตอนตีหนึ่ง
+   จะไปโผล่เป็นวันถัดไป ทั้งที่เป็นงานของคืนนั้น
+   จึงถือว่าวันใหม่เริ่มตอนตีสี่ ก่อนตีสี่ยังนับเป็นวันเมื่อวาน
+   ตลาดเช้าเริ่มแปดโมง ไม่มีทางชนกับเส้นนี้                               */
+const DAY_START_HOUR = 4;
 const localDay = d => { const n = d ? new Date(d) : new Date();
   if(isNaN(n)) return '';
+  if(n.getHours() < DAY_START_HOUR) n.setDate(n.getDate() - 1);
   const p = v=>String(v).padStart(2,'0');
   return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate()); };
 const dayOf = r => (r && r.day) ? r.day : localDay(r && r.createdAt);
@@ -2609,7 +2617,7 @@ async function drawReport(){
   let rec = {};
   try{ rec = (await fetchDays()).find(d => d.date === day) || {}; }catch(e){}
   const L = leads.filter(l  => dayOf(l) === day);
-  const T = trades.filter(t => dayOf(t) === day);
+  const T = trades.filter(t => tradeDay(t) === day);
 
   /* จุดที่ออกบูธวันนั้น ดูจากตารางก่อน ถ้าไม่มีค่อยดูจากข้อมูลที่เก็บได้ */
   const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => normVenue(r.venue));
@@ -2774,7 +2782,7 @@ async function dailyImage(theDay){
   try{ await document.fonts.ready; }catch(e){}
   const day = theDay || todayISO();
   const L = leads.filter(l  => dayOf(l)  === day);
-  const T = trades.filter(t => dayOf(t) === day);
+  const T = trades.filter(t => tradeDay(t) === day);
   const tBy = k => T.filter(t => t.entry === k).length;
 
   const planned = (CFG.schedule||[]).filter(r => r.date === day).map(r => normVenue(r.venue));
@@ -3341,7 +3349,9 @@ async function saveTrade(){
     brand:    brandsIn($('tr-brand').value).join(' / '),
     given:    multiVal('tr-given')[0]   || '',
     premium:  '',
-    day:       localDay(),
+    /* ยึดวันของคนที่มาแลก ไม่ใช่วันที่กดบันทึก คนที่ลงทะเบียนคืนนี้
+       แล้วคิวยาวจนบันทึกเลยเที่ยงคืน จะได้ไม่หลุดไปอยู่วันถัดไป */
+    day:       dayOf(trLead) || localDay(),
     createdAt: new Date().toISOString()
   };
   if(!rec.givenList.length){ toast('ติ๊กของที่แจกไปก่อน'); return; }
@@ -3719,7 +3729,7 @@ function autoPayload(iso){
 function daysWithData(){
   const set = new Set();
   leads.forEach(l=>{ const d = dayOf(l); if(d) set.add(d); });
-  trades.forEach(t=>{ const d = dayOf(t); if(d) set.add(d); });
+  trades.forEach(t=>{ const d = tradeDay(t); if(d) set.add(d); });
   set.add(localDay());
   return [...set].sort();
 }
@@ -3748,7 +3758,27 @@ function pushAuto(iso, now){
 }
 
 const dayLeads  = iso => leads.filter(l => dayOf(l) === iso);
-const dayTrades = iso => trades.filter(t => dayOf(t) === iso);
+
+/* รายการแลกยึดวันตามคนที่มาแลก ไม่ใช่วันที่กดบันทึก
+   คืนไหนคิวยาวแล้วบันทึกเลยเที่ยงคืน รายการจะไปกองวันถัดไป
+   ทั้งที่คนนั้นลงทะเบียนคืนก่อน ยอดลงทะเบียนกับยอดแลกเลยไม่ตรงแถวกัน
+   เทียบจากคนก่อน ไม่เจอคนค่อยใช้วันที่ติดมากับรายการ                   */
+/* ดัชนีคนตามไอดี สร้างใหม่เมื่อรายชื่อเปลี่ยน ไม่ไล่หาทีละรายการทุกครั้ง
+   หน้ารายงานเรียกฟังก์ชันนี้หลายพันรอบ ถ้าไล่หาตรง ๆ จะหน่วงเห็นได้ชัด */
+let leadIdx = null, leadIdxN = -1;
+function leadById(id){
+  if(!leadIdx || leadIdxN !== leads.length){
+    leadIdx = {}; leads.forEach(l=>{ leadIdx[l._id || l.localId] = l; });
+    leadIdxN = leads.length;
+  }
+  return leadIdx[id] || null;
+}
+
+function tradeDay(t){
+  const l = t && t.leadId ? leadById(t.leadId) : null;
+  return l ? dayOf(l) : dayOf(t);
+}
+const dayTrades = iso => trades.filter(t => tradeDay(t) === iso);
 
 /* ยิงเข้า Apps Script ตัวเดียวกับที่ส่งชีต ใช้ text/plain กัน CORS preflight */
 async function postGS(payload){
