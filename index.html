@@ -3726,12 +3726,42 @@ function autoPayload(iso){
    เงียบ ๆ ไม่ขึ้น toast ให้รำคาญ ส่งไม่ผ่านก็ไม่เป็นไร เดี๋ยวรอบหน้าส่งใหม่ */
 /* ทุกวันที่มีคนลงทะเบียนหรือมีคนมาแลกของ เรียงจากเก่าไปใหม่
    ใช้ตอนกดปุ่มส่งยอด จะได้เก็บวันที่สตาฟลืมกดบันทึกประจำวันไว้ด้วย */
+/* บวกวันทีละวัน รับและคืนเป็น YYYY-MM-DD */
+function addDay(iso, n){
+  const d = new Date(iso + 'T12:00:00');
+  if(isNaN(d)) return '';
+  d.setDate(d.getDate() + n);
+  const p = v=>String(v).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+
+/* ทุกวันที่ต้องมีแถวในชีต
+   ไม่ใช่แค่วันที่มีคนลงทะเบียน แต่รวมวันว่างที่คั่นกลางด้วย
+   ทริปเดินทางข้ามจังหวัด บางวันเป็นวันเดินทางล้วน ไม่มีใครสแกนเลย
+   ถ้าข้ามไป ปฏิทินในชีตจะมีรู ดูแล้วนึกว่าลืมกรอก
+   เติมตั้งแต่วันแรกที่มีข้อมูล จนถึงวันนี้ ไม่ล้ำไปวันข้างหน้า
+   เพราะวันที่ยังไม่ถึงไม่ควรขึ้นว่าเป็นวันเดินทาง                        */
 function daysWithData(){
   const set = new Set();
   leads.forEach(l=>{ const d = dayOf(l); if(d) set.add(d); });
   trades.forEach(t=>{ const d = tradeDay(t); if(d) set.add(d); });
-  set.add(localDay());
-  return [...set].sort();
+  Object.keys(dayCache || {}).forEach(d=>{ if(d) set.add(d); });
+  const today = localDay();
+  set.add(today);
+
+  const real = [...set].sort();
+  if(!real.length) return real;
+
+  const out = [];
+  let cur = real[0];
+  const stop = real[real.length - 1] < today ? real[real.length - 1] : today;
+  /* กันลูปไม่รู้จบ ถ้าวันที่ในข้อมูลเพี้ยนจนไล่ไม่ถึงปลายทาง */
+  for(let i = 0; i < 400 && cur && cur <= stop; i++){
+    out.push(cur);
+    cur = addDay(cur, 1);
+  }
+  real.forEach(d=>{ if(out.indexOf(d) < 0) out.push(d); });
+  return out.sort();
 }
 
 /* ส่งทุกวันที่มีข้อมูลขึ้นชีตรวดเดียว คืนจำนวนวันที่ส่งไป */
@@ -3923,9 +3953,15 @@ async function repairSheet(){
   btn.disabled = true; btn.textContent = 'กำลังซ่อม…';
   try{
     await postGS({ action:'clear' });
-    if(all.length) await postSheet(all.map(dayPayload));
+    /* เติมวันว่างที่คั่นกลางเข้าไปด้วย จะได้ไม่มีรูในปฏิทิน
+       วันไหนไม่มีบันทึกประจำวัน ส่งเป็นโครงเปล่า ๆ ชีตจะขึ้นเป็นวันเดินทางเอง */
+    const have = {};
+    all.forEach(v=>{ if(v && v.date) have[v.date] = 1; });
+    const full = all.concat(daysWithData().filter(d=> !have[d]).map(d=>({ date:d })));
+    full.sort((a2,b2)=> (a2.date||'').localeCompare(b2.date||''));
+    if(full.length) await postSheet(full.map(dayPayload));
     LS.set('sheetq', []);
-    toast(all.length ? 'ชีตตรงกับแอปแล้ว ' + all.length + ' วัน' : 'ล้างแถวในชีตแล้ว');
+    toast(full.length ? 'ชีตตรงกับแอปแล้ว ' + full.length + ' วัน' : 'ล้างแถวในชีตแล้ว');
     renderAdmin();
   }catch(e){ toast('ซ่อมชีตไม่สำเร็จ ' + (e.message || '')); }
   btn.disabled = false; btn.textContent = 'ซ่อมชีตให้ตรงกัน';
