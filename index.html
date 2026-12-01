@@ -3577,10 +3577,9 @@ async function openDay(date){
      เติมให้เฉพาะช่องที่ยังไม่มีค่า พิมพ์ทับได้เสมอ หน้างานย้ายจุดก็แก้ได้ */
   const sched = (CFG.schedule||[]).filter(s=>s.date === d);
   if(sched.length && !$('d-e-name').value && !$('d-m-name').value){
-    if(sched.length > 1){
-      $('d-m-name').value = marketOf(sched[0].venue);
-      $('d-e-name').value = marketOf(sched[1].venue);
-    }else $('d-e-name').value = marketOf(sched[0].venue);
+    const sn = schedNames(d);
+    $('d-m-name').value = sn.m;
+    $('d-e-name').value = sn.e;
   }
   /* บันทึกเก่าเคยเก็บชื่อยาว "ลำพูน — Kick Off" ตัดจังหวัดออกให้ตอนเปิดหน้า
      ตัดเฉพาะกรณีที่คำหน้าขีดตรงกับจังหวัดในตารางจริง ๆ
@@ -3676,16 +3675,36 @@ async function saveDay(){
    ส่งไม่ผ่านเก็บเข้าคิว แล้วลองใหม่ตอนเน็ตกลับมา สตาฟไม่ต้องทำอะไรเพิ่ม */
 const sheetOn = () => !!(CFG.sheetUrl && String(CFG.sheetUrl).trim());
 
+/* ชื่อตลาดของวันนั้นตามตารางเดินทาง แยกเป็นรอบเช้ากับรอบเย็น
+   มีสองรายการ = เช้าหนึ่ง เย็นหนึ่ง · มีรายการเดียว = นับเป็นรอบเย็น
+   ใช้กติกาเดียวกับหน้าบันทึกประจำวัน ชื่อในแอปกับในชีตจะได้ตรงกัน      */
+function schedNames(iso){
+  const sc = (CFG.schedule || []).filter(x=> x.date === iso);
+  if(!sc.length) return { m:'', e:'' };
+  if(sc.length > 1) return { m: marketOf(sc[0].venue), e: marketOf(sc[1].venue) };
+  return { m:'', e: marketOf(sc[0].venue) };
+}
+
+/* จังหวัดของวันนั้นตามตารางเดินทาง ใช้ตอนยังไม่มีใครกดบันทึกประจำวัน */
+function schedProv(iso){
+  const pv = [...new Set((CFG.schedule || []).filter(x=> x.date === iso)
+    .map(x=> provinceOf(x.venue)).filter(Boolean))];
+  return pv.join(' / ');
+}
+
 function dayPayload(rec){
-  const f = foldersOf(rec.date);
+  const f  = foldersOf(rec.date);
+  /* วันที่อยู่ในตารางแต่ยังไม่มีใครกดบันทึก เติมชื่อตลาดจากตารางให้ก่อน
+     ไม่งั้นชีตจะขึ้นว่าไม่มีรอบ ทั้งที่วันนั้นมีออกงานจริง แค่ยังไม่ได้กรอก */
+  const sn = schedNames(rec.date);
   return {
     iso:      rec.date,
     dateText: thaiDate(rec.date),
-    prov:     rec['d-prov']   || '',
+    prov:     rec['d-prov']   || schedProv(rec.date),
     amphoe:   rec['d-amphoe'] || '',
-    mName:    marketOf(rec['d-m-name'] || ''),
+    mName:    marketOf(rec['d-m-name'] || '') || sn.m,
     mShops:   num(rec['d-m-shops']),
-    eName:    marketOf(rec['d-e-name'] || ''),
+    eName:    marketOf(rec['d-e-name'] || '') || sn.e,
     eShops:   num(rec['d-e-shops']),
     /* ช่อง J ในชีตเปลี่ยนจากจำนวนคูปอง เป็นข้อความว่าแจกอะไรไปเท่าไหร่
        ส่วนช่อง K ถัดไปเป็นยอดรวมจำนวนชิ้นเหมือนเดิม                       */
