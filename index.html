@@ -921,21 +921,42 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
     </div>
 
     <div class="card">
+      <h2>ของที่แจกเพิ่ม</h2>
+      <p class="sub">ของที่ยกให้เป็นกอง ไม่ได้ผูกกับชื่อใคร เช่น แจกพ่อค้าแม่ค้าที่ร่วมกิจกรรม
+        หรือฝากไว้ที่ร้าน ใครที่มาแลกของแล้วบันทึกชื่อไว้ อย่าเอามานับซ้ำตรงนี้</p>
+      <div class="iglg" style="grid-template-columns:1fr 70px 70px">
+        <span>รายการ</span><span>เช้า</span><span>เย็น</span>
+      </div>
+      <div id="d-extras"></div>
+      <div class="sumline big" style="margin-top:12px">
+        <span><span class="dot auto"></span>รวมของที่แจกเพิ่ม</span><b id="d-extra-total">0</b></div>
+    </div>
+
+    <div class="card">
       <h2>รวมของที่แจกทั้งวัน</h2>
       <p class="sub">บวกจากรอบเช้ากับรอบเย็นให้เอง ตัวเลขชุดนี้คือที่ส่งเข้าชีต</p>
       <div class="sumline"><span><span class="dot auto"></span>แก้วใหญ่</span><b id="d-sum-cup-big">0</b></div>
       <div class="sumline"><span><span class="dot auto"></span>แก้วเล็ก</span><b id="d-sum-cup-small">0</b></div>
-      <div class="sumline"><span><span class="dot auto"></span>พรีเมียม (ชิ้น)</span><b id="d-sum-premium">0</b></div>
       <div class="sumline coupon-box"><span><span class="dot auto"></span>คูปอง (ใบ)</span><b id="d-sum-coupon">0</b></div>
+
+      <!-- ช่องพรีเมียมที่เคยพิมพ์เอง เก็บค่าเดิมไว้ในนี้ แต่ไม่โชว์และไม่ส่งเข้าชีตแล้ว
+           ไว้เผื่ออยากกลับไปใช้วิธีเดิม ตัวเลขที่ลงไปแล้วจะได้ไม่หาย -->
+      <input id="d-m-premium" type="hidden" value="0">
+      <input id="d-e-premium" type="hidden" value="0">
+
+      <div class="sumline big"><span><span class="dot auto"></span>ของที่แจกทั้งหมด (ชิ้น)</span>
+        <b id="d-sum-premium">0</b></div>
       <p class="tot" id="d-cross" style="margin-top:10px"></p>
+      <div class="scroll" style="margin-top:10px"><table class="tbl" id="d-give-sum"></table></div>
 
       <div id="coupon-note-box">
         <label><span class="dot opt"></span>ร้านค้าที่ระบุในคูปอง</label>
         <textarea id="d-coupon-note" rows="3" placeholder="- ร้านบุญดานันท์ (กานดา บรรจุภัณฑ์)&#10;จำนวน 10 ใบ"></textarea>
       </div>
 
-      <label><span class="dot need"></span>รายละเอียดของที่แจก <span class="opt">(ลงชีตช่องถัดจากยอดรวมร้านค้า)</span></label>
-      <textarea id="d-premium-note" rows="5" placeholder="พ่อค้าแม่ค้า (ร่วมกิจกรรม)&#10;ผ้ากันเปื้อน 5 ผืน&#10;นมข้นจืด 6 กล่อง&#10;&#10;ช่วงเล่นเกมตอบคำถาม&#10;แก้วเล็ก 5 ใบ"></textarea>
+      <label><span class="dot opt"></span>หมายเหตุเพิ่มเติม
+        <span class="opt">(ต่อท้ายรายละเอียดที่ระบบสรุปให้ ไม่ใส่ก็ได้)</span></label>
+      <textarea id="d-premium-note" rows="3" placeholder="เช่น ฝากของไว้ที่ร้านลุงแดง เดี๋ยวแวะเก็บยอดวันหลัง"></textarea>
 
       <label><span class="dot opt"></span>หมายเหตุ</label>
       <textarea id="d-note" rows="3"></textarea>
@@ -3583,6 +3604,94 @@ function prizeSum(tally){
   return n;
 }
 
+/* ---------- ของที่แจกเพิ่ม ----------
+   เก็บรูปแบบเดียวกับของรางวัลเกม { 'ชื่อของ': {m, e} }
+   ใช้กับของที่ยกให้เป็นกอง ไม่ได้ผูกชื่อคน เช่นแจกพ่อค้าแม่ค้าที่ร่วมกิจกรรม
+   เดิมของพวกนี้ไม่มีที่ลง สตาฟเลยไปบวกใส่ช่องพรีเมียมที่พิมพ์เอง
+   ซึ่งทำให้เลขรวมกับข้อความรายละเอียดขัดกัน                              */
+let extraTally = {};
+const extraList = () => [...new Set([].concat(giveList(), prizeList()))];
+
+function renderExtras(){
+  const box = $('d-extras'); if(!box) return;
+  const list = extraList();
+  box.innerHTML = list.length
+    ? list.map((v,i)=>{
+        const t = extraTally[v] || {};
+        return `<div class="ing adm" style="margin-bottom:6px">
+          <div class="r2" style="grid-template-columns:1fr 70px 70px">
+            <span style="align-self:center;font-size:14.5px">${esc(v)}</span>
+            <input type="number" inputmode="numeric" min="0" value="${num(t.m)}" data-ex="${i}" data-r="m">
+            <input type="number" inputmode="numeric" min="0" value="${num(t.e)}" data-ex="${i}" data-r="e">
+          </div></div>`;
+      }).join('')
+    : '<p class="sub" style="margin:0">ยังไม่ได้ตั้งรายการของแจกในหน้าแก้ไขเนื้อหา</p>';
+
+  box.oninput = e=>{
+    const i = e.target.dataset.ex, r = e.target.dataset.r;
+    if(i == null || !r) return;
+    const name = list[+i]; if(!name) return;
+    extraTally[name] = extraTally[name] || {};
+    extraTally[name][r] = num(e.target.value);
+    $('d-extra-total').textContent = prizeSum(extraTally);
+    dayTotal();
+  };
+  $('d-extra-total').textContent = prizeSum(extraTally);
+}
+
+/* ---------- สรุปของที่แจกของวันนั้น ----------
+   รวมจากสามทางที่ระบบรู้จริง ไม่มีเลขพิมพ์มือปนเลย
+     1 ของที่ติ๊กรายคนที่โต๊ะแลกของ
+     2 ของรางวัลจากเกม
+     3 ของที่แจกเพิ่มแบบไม่ผูกชื่อคน
+   คืนทั้งรายการแยกชิ้นและยอดรวม ข้อความในชีตกับตัวเลขในชีต
+   จึงมาจากก้อนเดียวกันเสมอ ขัดกันไม่ได้                                  */
+function dayGive(iso, prizes, extras){
+  const sec = [
+    { title:'จากโต๊ะแลกของ', items:{} },
+    { title:'ของรางวัลจากเกม', items:{} },
+    { title:'แจกเพิ่ม ไม่ผูกชื่อคน', items:{} }
+  ];
+  dayTrades(iso).forEach(t=> givenAll(t).forEach(v=>{
+    const k = String(v).trim(); if(!k) return;
+    sec[0].items[k] = (sec[0].items[k] || 0) + 1;
+  }));
+  const pour = (src, into)=>{
+    Object.keys(src || {}).forEach(k=>{
+      const n = num((src[k] || {}).m) + num((src[k] || {}).e);
+      if(n) into[k] = (into[k] || 0) + n;
+    });
+  };
+  pour(prizes, sec[1].items);
+  pour(extras, sec[2].items);
+
+  let total = 0;
+  const all = {};
+  sec.forEach(x=> Object.keys(x.items).forEach(k=>{
+    total += x.items[k];
+    all[k] = (all[k] || 0) + x.items[k];
+  }));
+  return { sec, all, total };
+}
+
+/* ข้อความที่ลงช่อง "รายละเอียดของที่แจก" ในชีต สร้างจากก้อนเดียวกับยอดรวม */
+function giveNoteText(iso, prizes, extras, more){
+  const g = dayGive(iso, prizes, extras);
+  const out = [];
+  g.sec.forEach(x=>{
+    const ks = Object.keys(x.items).sort((a,b)=> x.items[b] - x.items[a]);
+    if(!ks.length) return;
+    out.push(x.title);
+    ks.forEach(k=> out.push('  ' + k + ' ' + x.items[k]));
+    out.push('');
+  });
+  if(!out.length) return String(more || '').trim();
+  out.push('รวม ' + g.total + ' ชิ้น');
+  const extraTxt = String(more || '').trim();
+  if(extraTxt) out.push('', extraTxt);
+  return out.join('\n');
+}
+
 function renderPrizes(){
   const box = $('d-prizes'); if(!box) return;
   const list = prizeList();
@@ -3615,6 +3724,7 @@ function renderPrizes(){
 function fillDayFields(v){
   DAYF.forEach(id=>{ const el = $(id); if(el && v[id] !== undefined) el.value = v[id]; });
   if(v.prizes && typeof v.prizes === 'object') prizeTally = JSON.parse(JSON.stringify(v.prizes));
+  if(v.extra  && typeof v.extra  === 'object') extraTally = JSON.parse(JSON.stringify(v.extra));
   ROUNDF.forEach(k=>{
     if(k === 'shops') return;
     if(v['d-m-'+k] === undefined && v['d-e-'+k] === undefined && v['d-'+k] !== undefined){
@@ -3628,31 +3738,42 @@ function dayTotal(){
   DAYF.forEach(id=>{ const el = $(id); if(el) r[id] = NUMF.has(id) ? num(el.value) : el.value; });
   $('d-total').textContent = dayNum(r, 'shops');
   [['cup-big','d-sum-cup-big'], ['cup-small','d-sum-cup-small'],
-   ['premium','d-sum-premium'], ['coupon','d-sum-coupon']].forEach(([k,id])=>{
+   ['coupon','d-sum-coupon']].forEach(([k,id])=>{
     const el = $(id); if(el) el.textContent = dayNum(r, k);
   });
+  /* ของที่แจกไม่ได้มาจากเลขพิมพ์มืออีกแล้ว ระบบรวมจากสามทางให้เอง */
+  const g = dayGive($('d-date').value, prizeTally, extraTally);
+  const sp = $('d-sum-premium'); if(sp) sp.textContent = g.total;
+  drawGiveSum(g);
   crossCheck();
 }
 
-/* เทียบเลขพรีเมียมที่พิมพ์เอง กับจำนวนรายการที่บันทึกผ่านโต๊ะแลกของ
-   สองตัวนี้ไม่จำเป็นต้องเท่ากันเป๊ะ เพราะบางคนรับของโดยไม่ได้เปิดโต๊ะแลก
-   แต่ถ้าห่างกันมาก แปลว่ามีของที่แจกไปแล้วยังไม่ได้บันทึกว่าใครรับ */
+/* ตารางย่อยใต้ยอดรวม โชว์ว่ายอดนั้นมาจากของชิ้นไหนบ้าง
+   สตาฟเห็นตรงนี้ได้เลยว่าตรงกับของที่นับในกล่องจริงมั้ย ไม่ต้องรอเปิดชีต */
+function drawGiveSum(g){
+  const el = $('d-give-sum'); if(!el) return;
+  const ks = Object.keys(g.all).sort((a,b)=> g.all[b] - g.all[a]);
+  el.innerHTML = ks.length
+    ? `<thead><tr><th>ของที่แจกวันนี้</th><th>จำนวน (ชิ้น)</th></tr></thead><tbody>`
+      + ks.map(k=>`<tr><td>${esc(k)}</td><td><b>${g.all[k]}</b></td></tr>`).join('')
+      + `<tr><td><b>รวม</b></td><td><b>${g.total}</b></td></tr></tbody>`
+    : '';
+}
+
+/* บอกที่มาของยอดรวมแบบเปิดเผย ว่าแต่ละก้อนมาจากไหนกี่ชิ้น
+   ยอดนี้คือตัวเดียวกับที่ลงชีต ทั้งช่องตัวเลขและช่องรายละเอียด */
 function crossCheck(){
   const el = $('d-cross'); if(!el) return;
   const d = $('d-date').value;
   if(!d){ el.textContent = ''; return; }
-  const typed = num($('d-m-premium').value) + num($('d-e-premium').value);
-  const logged = dayTrades(d).reduce((n,t)=> n + givenAll(t).length, 0);
-  const regs   = dayLeads(d).length;
-  const trs    = dayTrades(d).length;
-  const pz = prizeSum(prizeTally);
-  el.textContent = 'โต๊ะแลกของบันทึกไว้ ' + logged + ' ชิ้น จาก ' + trs
-    + ' รายการแลก และของรางวัลเกมอีก ' + pz + ' ชิ้น รวมที่ระบบนับได้ ' + (logged + pz)
-    + ' ชิ้น วันนี้มีคนในระบบ ' + regs + ' คน'
-    + (typed > logged + 3
-        ? ' · ช่องพรีเมียมที่พิมพ์ไว้มากกว่าที่โต๊ะแลกของบันทึก ' + (typed - logged)
-          + ' ชิ้น ถ้าเป็นของรางวัลเกมให้ย้ายไปกรอกในการ์ดของรางวัลแทน จะได้ไม่นับซ้ำ'
-        : '');
+  const g   = dayGive(d, prizeTally, extraTally);
+  const n   = x => Object.keys(x).reduce((a,k)=> a + x[k], 0);
+  const trs = dayTrades(d).length;
+  el.textContent = 'ยอดนี้มาจาก โต๊ะแลกของ ' + n(g.sec[0].items) + ' ชิ้น (จาก ' + trs
+    + ' รายการแลก) · ของรางวัลเกม ' + n(g.sec[1].items) + ' ชิ้น · แจกเพิ่ม '
+    + n(g.sec[2].items) + ' ชิ้น · วันนี้มีคนในระบบ ' + dayLeads(d).length + ' คน'
+    + ' · ถ้านับของในกล่องแล้วไม่ตรง แปลว่ามีของที่แจกไปแล้วยังไม่ได้ลง'
+    + ' ไปเพิ่มที่โต๊ะแลกของหรือการ์ดของที่แจกเพิ่ม';
 }
 
 /* ลิงก์โฟลเดอร์ของวันนั้น เอาจากแคชที่เพิ่งถามมาก่อน ไม่มีค่อยใช้ของที่ตั้งไว้ในหลังบ้าน
@@ -3723,6 +3844,7 @@ async function openDay(date){
   $('d-date').value = d;
   DAYF.forEach(id=>{ const el = $(id); if(el) el.value = NUMF.has(id) ? 0 : ''; });
   prizeTally = {};
+  extraTally = {};
   if(db){
     try{
       const snap = await FS.getDoc(FS.doc(db, COL.days, d));
@@ -3766,6 +3888,7 @@ async function openDay(date){
     }
   }
   renderPrizes();
+  renderExtras();
 
   const inDay = dayLeads(d).length, trDay = dayTrades(d).length;
   $('d-hint').textContent = 'ลงทะเบียนผ่านเว็บวันนี้ ' + inDay + ' คน · บันทึกแลกของแล้ว '
@@ -3796,6 +3919,7 @@ async function saveDay(){
   });
   rec.totalShops = rec['d-m-shops'] + rec['d-e-shops'];
   rec.prizes     = prizeTally;
+  rec.extra      = extraTally;
 
   /* เผลอเลื่อนวันที่ไปวันที่ยังไม่เริ่มงาน แล้วกดบันทึก จะมีแถวเปล่าโผล่ในชีต
      ต้องไปตามลบทั้งในแอปและในชีต ถามไว้ก่อนตั้งแต่ตอนกด ประหยัดกว่า   */
@@ -3807,7 +3931,9 @@ async function saveDay(){
   /* ชื่อตลาดถูกเติมให้จากตารางเดินทางตั้งแต่เปิดหน้า กดบันทึกเลยโดยไม่พิมพ์เลขก็ผ่าน
      แล้วในรายงานจะเห็นเป็นศูนย์ทั้งแถว ทั้งที่วันนั้นมีคนลงทะเบียนเป็นร้อย
      ถามก่อนหนึ่งครั้ง จะได้ไม่มานั่งไล่ย้อนหลังตอนปิดทริป                     */
-  const typed = ROUNDF.reduce((n,k)=> n + dayNum(rec,k), 0) + prizeSum(prizeTally);
+  const typed = ROUNDF.reduce((n,k)=> n + dayNum(rec,k), 0)
+    + prizeSum(prizeTally) + prizeSum(extraTally)
+    + dayTrades(d).length;
   if(!typed && (dayLeads(d).length || dayTrades(d).length)
      && !confirm('ยังไม่ได้กรอกตัวเลขสักช่อง ทั้งร้านค้า แก้วชิม และของที่แจก\n\n'
        + 'วันนี้มีคนลงทะเบียน ' + dayLeads(d).length + ' คน บันทึกแลกของ ' + dayTrades(d).length + ' ราย\n'
@@ -3868,10 +3994,11 @@ function dayPayload(rec){
     mShops:   num(rec['d-m-shops']),
     eName:    marketOf(rec['d-e-name'] || '') || sn.e,
     eShops:   num(rec['d-e-shops']),
-    /* ช่อง J ในชีตเปลี่ยนจากจำนวนคูปอง เป็นข้อความว่าแจกอะไรไปเท่าไหร่
-       ส่วนช่อง K ถัดไปเป็นยอดรวมจำนวนชิ้นเหมือนเดิม                       */
-    giveNote: (rec['d-premium-note'] || '').trim(),
-    premium:  dayNum(rec, 'premium'),
+    /* ช่อง J กับ K สร้างจากก้อนเดียวกัน คือของที่บันทึกไว้จริงทั้งสามทาง
+       ข้อความกับตัวเลขจึงขัดกันไม่ได้ ไม่มีเลขพิมพ์มือปนอีกแล้ว
+       ช่อง d-premium-note เหลือไว้เป็นหมายเหตุเพิ่มเติม ต่อท้ายให้        */
+    giveNote: giveNoteText(rec.date, rec.prizes, rec.extra, rec['d-premium-note']),
+    premium:  dayGive(rec.date, rec.prizes, rec.extra).total,
     link:     f.day || '',
     note:     rec['d-note'] || '',
 
@@ -3891,9 +4018,15 @@ function dayPayload(rec){
 
 /* ชุดตัวเลขที่ส่งขึ้นชีตได้ทันทีโดยไม่แตะช่องที่สตาฟกรอก */
 function autoPayload(iso){
-  const T2 = dayTrades(iso);
+  const T2  = dayTrades(iso);
+  /* ของที่แจกคำนวณจากข้อมูลล้วน ๆ ส่งไปด้วยทุกครั้ง ยอดในชีตจะได้สดเสมอ
+     ไม่ต้องรอสตาฟกดบันทึกประจำวันซ้ำ ตอนมีคนมาแลกเพิ่มทีหลัง            */
+  const rec = (dayCache || {})[iso] || {};
+  const g   = dayGive(iso, rec.prizes, rec.extra);
   return {
     iso, dateText: thaiDate(iso),
+    giveNote: giveNoteText(iso, rec.prizes, rec.extra, rec['d-premium-note']),
+    premium:  g.total,
     regs:      dayLeads(iso).length,
     trades:    T2.length,
     nonuser:   T2.filter(t=>t.entry==='nonuser').length,
