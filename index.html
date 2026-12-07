@@ -641,6 +641,10 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
         <div class="bars" id="a-stock"></div>
         <p class="sub" style="margin:18px 0 10px">แจกไปแล้วกี่ชิ้น แยกตามรายการ</p>
         <div class="scroll"><table class="tbl" id="a-trade"></table></div>
+        <p class="sub" style="margin:18px 0 6px">เทียบกับยอดคน ของที่ให้คนละชิ้น
+          เลขในคอลัมน์ "สแกนเอง" ต้องเท่ากับจำนวนคนที่สแกนเอง</p>
+        <p class="tot" id="a-who-sum" style="margin:0 0 10px"></p>
+        <div class="scroll"><table class="tbl" id="a-who"></table></div>
         <p class="sub" style="margin:18px 0 10px">ของที่รับมาแลก นับจากช่องนำมาแลก</p>
         <div class="scroll"><table class="tbl" id="a-tradein"></table></div>
         <p class="sub" style="margin:18px 0 10px">ยี่ห้อที่เขาเอามาแลก</p>
@@ -2220,7 +2224,9 @@ async function loadAdmin(){
   fillFilters(); renderAdmin();
   /* ของรางวัลเกมเก็บอยู่ในบันทึกประจำวัน ต้องโหลดมาก่อนถึงจะนับสต๊อกได้ครบ
      ปล่อยให้วิ่งเบื้องหลัง หน้าหลังบ้านขึ้นทันที ไม่ต้องรอ */
-  renderTripReport().then(()=> renderStock()).catch(e=> console.warn(e));
+  /* วาดซ้ำทั้งหน้าหลังโหลดบันทึกประจำวันเสร็จ ไม่ใช่แค่แถบสต๊อก
+     เพราะตารางของที่แจกไปก็นับของรางวัลเกมกับของที่แจกเพิ่มด้วย */
+  renderTripReport().then(()=> renderAdmin()).catch(e=> console.warn(e));
   /* ยอดจากการสแกนขึ้นชีตเองทุกครั้งที่เปิดหรือรีเฟรชหลังบ้าน */
   pushAuto(localDay());
 }
@@ -2366,9 +2372,11 @@ function renderAdmin(){
   bars($('a-brand-use'),   bp, {highlight:/TEAPOT/i});
 
   /* ของที่แลกไป มาจากหน้าสตาฟที่โต๊ะแลก */
-  const tOut = {}, tIn = {}, inBrand = {};
+  /* ตารางนี้ใช้ฐานเดียวกับแถบสต๊อกข้างบน คือของที่แจกไปจริงทั้งสามทาง
+     ไม่ใช่เฉพาะที่โต๊ะแลกของ เลขในการ์ดนี้จะได้ตรงกันทั้งใบ               */
+  const tOut = givenTally();
+  const tIn = {}, inBrand = {};
   trades.forEach(t=>{
-    givenAll(t)        .forEach(v=> tOut[v] = (tOut[v]||0)+1);
     listOf(t,'brought').forEach(v=> tIn[v]  = (tIn[v]||0)+1);
     brandsIn(t.brand).forEach(v=> inBrand[v] = (inBrand[v]||0)+1);
   });
@@ -2381,6 +2389,8 @@ function renderAdmin(){
         + `<tr><td><b>รวม</b></td><td><b>${tt}</b></td><td><b>100%</b></td></tr>`
       : `<tr><td colspan="3" style="color:var(--muted);padding:16px 8px">ยังไม่มีการแลก</td></tr>`) +
     `</tbody>`;
+  renderWho();
+
   /* ของเก่าที่ลูกค้าถือมาแลก ถุง กล่อง ฉลาก นับแยกตามชนิด
      ยอดนี้ใช้เช็คกับของที่ขนกลับขึ้นรถตอนปิดวันได้เลย */
   const ie = Object.entries(tIn).sort((a,b)=>b[1]-a[1]);
@@ -3121,14 +3131,73 @@ function givenTally(){
   trades.forEach(tr=> givenAll(tr).forEach(v=>{
     const k = String(v).trim(); if(k) t[k] = (t[k] || 0) + 1;
   }));
+  /* ของรางวัลเกมกับของที่แจกเพิ่ม อยู่ในบันทึกประจำวัน นับเข้าสต๊อกด้วย
+     ไม่งั้นแถบคงเหลือจะไม่ตรงกับยอดที่ลงชีต                              */
   Object.keys(dayCache || {}).forEach(d=>{
-    const pz = (dayCache[d] || {}).prizes || {};
-    Object.keys(pz).forEach(k=>{
-      const n = num((pz[k] || {}).m) + num((pz[k] || {}).e);
-      if(n) t[k] = (t[k] || 0) + n;
+    ['prizes','extra'].forEach(key=>{
+      const src = (dayCache[d] || {})[key] || {};
+      Object.keys(src).forEach(k=>{
+        const n = num((src[k] || {}).m) + num((src[k] || {}).e);
+        if(n) t[k] = (t[k] || 0) + n;
+      });
     });
   });
   return t;
+}
+
+/* ยอดของที่แจกของวันนั้น ใช้ร่วมกันทุกที่ที่ต้องโชว์เลขชุดนี้
+   หน้ารายงาน ตารางทั้งทริป ไฟล์ CSV และช่อง K ในชีต จึงเป็นเลขเดียวกันหมด */
+const dayGiveTotal = rec => (rec && rec.date)
+  ? dayGive(rec.date, rec.prizes, rec.extra).total : 0;
+
+/* ---------- เทียบของที่แจก กับคนที่ได้รับ ----------
+   ของอย่างกระเป๋าผ้า ตั้งใจแจกคนละใบให้คนที่ลงทะเบียนเอง
+   ถ้าเลขไม่ตรงกับจำนวนคน แปลว่ามีคนตกหล่น หรือมีรายการที่บันทึกซ้ำ
+   แยกสามคอลัมน์ให้เห็นว่าชิ้นไหนไปหาใคร
+     สแกนเอง   = ลูกค้าสแกน QR กรอกเอง ชื่อขึ้นสีดำในรายการ
+     ทีมเก็บมา = ทีมเดินเก็บชื่อมาเอง ชื่อขึ้นสีน้ำเงิน
+     เกม/แจกเพิ่ม = ไม่ได้ผูกกับชื่อใคร                                   */
+function renderWho(){
+  const tb = $('a-who'); if(!tb) return;
+  const scan = {}, manual = {}, loose = {};
+  let nScan = 0, nManual = 0;
+  leads.forEach(l=>{ if(l.source === 'manual') nManual++; else nScan++; });
+
+  trades.forEach(t=>{
+    const l = t.leadId ? leadById(t.leadId) : null;
+    const into = (l && l.source === 'manual') ? manual : scan;
+    givenAll(t).forEach(v=>{ const k = String(v).trim(); if(k) into[k] = (into[k]||0)+1; });
+  });
+  Object.keys(dayCache || {}).forEach(d=>{
+    ['prizes','extra'].forEach(key=>{
+      const src = (dayCache[d] || {})[key] || {};
+      Object.keys(src).forEach(k=>{
+        const n = num((src[k]||{}).m) + num((src[k]||{}).e);
+        if(n) loose[k] = (loose[k]||0) + n;
+      });
+    });
+  });
+
+  $('a-who-sum').innerHTML = 'คนที่สแกนเอง <b>' + nScan + '</b> คน · '
+    + 'ทีมเก็บมาเอง <b class="manual">' + nManual + '</b> คน · รวม <b>' + (nScan + nManual) + '</b> คน';
+
+  const names = [...new Set([].concat(Object.keys(scan), Object.keys(manual), Object.keys(loose)))];
+  const row = k=>{
+    const a2 = scan[k]||0, b2 = manual[k]||0, c2 = loose[k]||0;
+    /* ของที่ควรได้คนละชิ้น ถ้าคอลัมน์สแกนเองเท่ากับจำนวนคนพอดี ติ๊กถูกให้เห็น */
+    const ok = a2 && a2 === nScan ? ' <span class="tag">ตรงกับยอดคน</span>' : '';
+    return { k, a:a2, b:b2, c:c2, t:a2+b2+c2, ok };
+  };
+  const rows = names.map(row).sort((x,y)=> y.t - x.t);
+  const sum = f => rows.reduce((n,r)=> n + r[f], 0);
+
+  tb.innerHTML = rows.length
+    ? `<thead><tr><th>ของที่แจก</th><th>สแกนเอง</th><th>ทีมเก็บมา</th><th>เกม/แจกเพิ่ม</th><th>รวม</th></tr></thead><tbody>`
+      + rows.map(r=>`<tr><td>${esc(r.k)}${r.ok}</td><td><b>${r.a}</b></td>
+          <td class="${r.b ? 'manual' : ''}">${r.b}</td><td>${r.c}</td><td><b>${r.t}</b></td></tr>`).join('')
+      + `<tr><td><b>รวม</b></td><td><b>${sum('a')}</b></td><td><b>${sum('b')}</b></td>
+          <td><b>${sum('c')}</b></td><td><b>${sum('t')}</b></td></tr></tbody>`
+    : `<tr><td colspan="5" style="color:var(--muted);padding:16px 8px">ยังไม่มีของที่แจก</td></tr>`;
 }
 
 /* แถบของคงเหลือ เรียงของที่ใกล้หมดขึ้นก่อน จะได้เห็นอันที่ต้องเติมทันที
@@ -4334,7 +4403,7 @@ async function renderTripReport(){
   $('r-days').textContent    = days.length;
   $('r-shops').textContent   = shops;
   $('r-coupon').textContent  = sumD('coupon');
-  $('r-premium').textContent = sumD('premium');
+  $('r-premium').textContent = days.reduce((n,v)=> n + dayGiveTotal(v), 0);
 
   /* ของรางวัลเกม รวมทุกวัน แยกตามรายการ เอาไปกรอกรายงานลูกค้าได้ตรง ๆ */
   const pz = {};
@@ -4365,7 +4434,7 @@ async function renderTripReport(){
         <td>${v['d-e-shops']||'-'}</td>
         <td><b>${dayNum(v,'shops')}</b></td>
         ${couponOn() ? `<td>${dayNum(v,'coupon')}</td>` : ''}
-        <td>${dayNum(v,'premium')}</td>
+        <td>${dayGiveTotal(v)}</td>
         <td style="white-space:nowrap">${n ? '<span class="tag">ดู '+n+' ราย</span>' : ''}${
           n && !ROUNDF.reduce((t,k)=>t+dayNum(v,k),0) ? '<span class="tag warn">ยังไม่กรอกเลข</span>' : ''
         }<button class="delday" data-del="${esc(v.date)}" title="ลบบันทึกของวันนี้">✕</button></td>
@@ -4373,7 +4442,8 @@ async function renderTripReport(){
     }).join('')
       + `<tr><td colspan="3"><b>รวมทั้งหมด</b></td><td><b>${sum('d-m-shops')}</b></td>
            <td></td><td><b>${sum('d-e-shops')}</b></td><td><b>${shops}</b></td>
-           ${couponOn() ? `<td><b>${sumD('coupon')}</b></td>` : ''}<td><b>${sumD('premium')}</b></td><td></td></tr>`
+           ${couponOn() ? `<td><b>${sumD('coupon')}</b></td>` : ''}<td><b>${
+             days.reduce((n,v)=> n + dayGiveTotal(v), 0)}</b></td><td></td></tr>`
       : `<tr><td colspan="${couponOn()?10:9}" style="color:var(--muted);padding:16px 8px">ยังไม่มีวันที่บันทึกไว้</td></tr>`) +
     `</tbody>`;
 
@@ -4478,12 +4548,13 @@ async function dayReportCSV(){
     marketOf(v['d-m-name']) || '❌ ไม่มีรอบเช้า', v['d-m-shops'] || '-',
     marketOf(v['d-e-name']) || '❌ ไม่มีรอบเย็น', v['d-e-shops'] || '-',
     '', dayNum(v,'shops'),
-    v['d-premium-note'] || '', dayNum(v,'premium'), (f[v.date]||{}).day || '', v['d-note']
+    giveNoteText(v.date, v.prizes, v.extra, v['d-premium-note']), dayGiveTotal(v),
+    (f[v.date]||{}).day || '', v['d-note']
   ].map(q).join(','));
   const sum  = k => days.reduce((s,v)=>s+(v[k]||0),0);
   const sumD = k => days.reduce((s,v)=>s+dayNum(v,k),0);
   body.push([ '✅ รวมทั้งหมด','','','', sum('d-m-shops'), '', sum('d-e-shops'), '',
-    sumD('shops'), '', sumD('premium'), '', '' ].map(q).join(','));
+    sumD('shops'), '', days.reduce((n,v)=> n + dayGiveTotal(v), 0), '', '' ].map(q).join(','));
   const csv = '﻿' + [head.map(q).join(','), ...body].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
