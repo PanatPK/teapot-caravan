@@ -1058,6 +1058,15 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <label>ของรางวัลจากเกม <span class="opt">(กรอกเป็นจำนวนต่อรอบในหน้าบันทึกประจำวัน)</span></label>
       <textarea id="set-prize" rows="5"></textarea>
 
+      <label>ของชิ้นเดียวกันที่เรียกหลายชื่อ
+        <span class="opt">(บรรทัดละ ชื่อที่จะใช้ = ชื่ออื่น, ชื่ออื่น)</span></label>
+      <textarea id="set-ialias" rows="4"
+        placeholder="กระป๋องคู่ = คู่ชง TEAPOT ครบชุด, ชุดคู่ชง TEAPOT (ทีมชนะเกม), กระบอกนม"></textarea>
+      <p class="sub" style="margin:8px 0 0">ของกองเดียวแต่เรียกคนละชื่อ เพราะแจกคนละช่องทาง
+        ใส่ตรงนี้แล้วระบบยุบให้เป็นชื่อเดียวทุกที่ ทั้งรายการที่ให้ติ๊ก สต๊อก รายงาน และชีต</p>
+      <p class="sub" style="margin:6px 0 0">ย้อนหลังด้วย ของที่บันทึกไปแล้วใช้ชื่อเก่า
+        ระบบรวมให้เองตอนนับ ไม่ต้องไปไล่แก้ทีละรายการ</p>
+
       <label>จำนวนที่ขนไปทั้งทริป
         <span class="opt">(บรรทัดละ ชื่อของ = จำนวน ใส่เฉพาะอันที่อยากดูสต๊อก)</span></label>
       <textarea id="set-stock" rows="7"
@@ -1178,7 +1187,7 @@ const EDITABLE = ['brand','schedule','venues','statusOptions','shopTypeOptions',
                   'dailyCupsOptions','tradeBrands','tradeRule','pdpaText','packaging',
                   'recipes','lineUrl','lineLabel','fbUrl','fbLabel','driveFolders',
                   'brandOptions','brandAliases','entryPoints','tradeIn','tradeOut',
-                  'premiumItems','gamePrizes','stock','kpi'];
+                  'premiumItems','gamePrizes','itemAliases','stock','kpi'];
 /* ค่าจากไฟล์ระบบทับไฟล์เนื้อหาเสมอ อัปไฟล์เนื้อหาใหม่จึงลบ firebase ทิ้งไม่ได้ */
 const SYS_KEYS = ['firebase','collections','adminPin','sheetUrl','sheetToken','sheetDocUrl'];
 let CFG = Object.assign({}, FILE_CFG);
@@ -3116,10 +3125,61 @@ const brandsIn = v => String(v || '').split('/').map(x=>normBrand(x)).filter(Boo
 /* ของพรีเมียมจริง ๆ ตัวเลือก "ไม่ได้รับ" ของเก่าไม่ใช่ของที่แจก ไม่ต้องเอามานับ */
 const realPremium = t => listOf(t, 'premium').filter(v => !/^ไม่ได้/.test(String(v).trim()));
 
+/* เทียบชื่อของแบบไม่เกี่ยงช่องว่าง หน้างานพิมพ์บนมือถือ
+   เว้นวรรคเกินหรือมีช่องว่างท้ายบรรทัดเป็นเรื่องปกติ
+   เทียบแบบยุบช่องว่างก่อน ยังไม่เจอค่อยเทียบแบบตัดช่องว่างออกทั้งหมด     */
+const stKey  = n => String(n || '').replace(/\s+/g,' ').trim().toLowerCase();
+const stKey2 = n => String(n || '').replace(/\s+/g,'').toLowerCase();
+
+/* ---------- ยุบชื่อของที่เป็นชิ้นเดียวกัน ----------
+   ของกองเดียวแต่ถูกเรียกหลายชื่อ เพราะแจกคนละช่องทาง
+   เช่นของแลกเรียกอย่างหนึ่ง ของรางวัลเกมเรียกอีกอย่าง
+   ตั้งชื่อมาตรฐานไว้ในหลังบ้าน แล้วระบบยุบให้ทุกที่ที่นับของ
+   ของที่บันทึกไปแล้วไม่ต้องแก้ ชื่อเดิมยังอยู่ในฐานข้อมูล
+   แต่ตอนนับและตอนโชว์ จะถูกรวมเป็นชื่อเดียวย้อนหลังให้เอง            */
+let itemMapCache = null, itemMapFrom = null;
+function itemMap(){
+  const src = JSON.stringify(CFG.itemAliases || {});
+  if(itemMapCache && itemMapFrom === src) return itemMapCache;
+  const m = {};
+  const AL = CFG.itemAliases || {};
+  Object.keys(AL).forEach(std=>{
+    const name = String(std).trim();
+    if(!name) return;
+    [].concat(name, AL[std] || []).forEach(a2=>{
+      const k1 = stKey(a2), k2 = stKey2(a2);
+      if(k1) m[k1] = name;
+      if(k2 && !(k2 in m)) m[k2] = name;
+    });
+  });
+  itemMapCache = m; itemMapFrom = src;
+  return m;
+}
+function normItem(v){
+  const t = String(v || '').replace(/\s+/g,' ').trim();
+  if(!t) return '';
+  const m = itemMap();
+  return m[stKey(t)] || m[stKey2(t)] || t;
+}
+/* ยุบชื่อในลิสต์แล้วตัดตัวซ้ำ ใช้กับรายการที่เอาไปให้ติ๊ก */
+const normList = arr => [...new Set((arr || []).map(normItem).filter(Boolean))];
+/* ยุบชื่อในตารางนับ { ชื่อ: {m, e} } บวกยอดของชื่อที่ยุบมารวมกัน */
+function normTally(obj){
+  const out = {};
+  Object.keys(obj || {}).forEach(k=>{
+    const n = normItem(k); if(!n) return;
+    const src = obj[k] || {};
+    out[n] = out[n] || {};
+    out[n].m = num(out[n].m) + num(src.m);
+    out[n].e = num(out[n].e) + num(src.e);
+  });
+  return out;
+}
+
 /* ของที่แจกไปทั้งหมดของคนนั้น รวมเป็นรายการเดียว
    ของใหม่เก็บไว้ใน givenList หมดแล้ว ส่วน premiumList เป็นของแถวเก่า
    ที่บันทึกตอนยังแยกสองช่อง รวมแล้วตัดตัวซ้ำออก กันนับเบิ้ล              */
-const givenAll = t => [...new Set(listOf(t,'given').concat(realPremium(t)))];
+const givenAll = t => normList(listOf(t,'given').concat(realPremium(t)));
 
 /* ---------- นับของที่แจกไปแล้วทั้งทริป ----------
    สองทาง รวมกันเป็นก้อนเดียว
@@ -3135,9 +3195,9 @@ function givenTally(){
      ไม่งั้นแถบคงเหลือจะไม่ตรงกับยอดที่ลงชีต                              */
   Object.keys(dayCache || {}).forEach(d=>{
     ['prizes','extra'].forEach(key=>{
-      const src = (dayCache[d] || {})[key] || {};
+      const src = normTally((dayCache[d] || {})[key]);
       Object.keys(src).forEach(k=>{
-        const n = num((src[k] || {}).m) + num((src[k] || {}).e);
+        const n = num(src[k].m) + num(src[k].e);
         if(n) t[k] = (t[k] || 0) + n;
       });
     });
@@ -3170,9 +3230,9 @@ function renderWho(){
   });
   Object.keys(dayCache || {}).forEach(d=>{
     ['prizes','extra'].forEach(key=>{
-      const src = (dayCache[d] || {})[key] || {};
+      const src = normTally((dayCache[d] || {})[key]);
       Object.keys(src).forEach(k=>{
-        const n = num((src[k]||{}).m) + num((src[k]||{}).e);
+        const n = num(src[k].m) + num(src[k].e);
         if(n) loose[k] = (loose[k]||0) + n;
       });
     });
@@ -3208,11 +3268,6 @@ function renderWho(){
 const stockParts = v => Array.isArray(v) ? v.map(num).filter(n=> n > 0) : (num(v) > 0 ? [num(v)] : []);
 const stockTotal = v => stockParts(v).reduce((a2,b2)=> a2 + b2, 0);
 
-/* ชื่อของที่พิมพ์ในช่องสต๊อก กับชื่อในรายการของแจก ต้องจับคู่กันให้ได้
-   หน้างานพิมพ์บนมือถือ เว้นวรรคเกินหรือมีช่องว่างท้ายบรรทัดเป็นเรื่องปกติ
-   เทียบแบบยุบช่องว่างก่อน ยังไม่เจอค่อยเทียบแบบตัดช่องว่างออกทั้งหมด     */
-const stKey  = n => String(n || '').replace(/\s+/g,' ').trim().toLowerCase();
-const stKey2 = n => String(n || '').replace(/\s+/g,'').toLowerCase();
 /* ชื่อของในหนึ่งบรรทัด คั่นด้วยคอมมาได้ ถ้าของชิ้นเดียวกันถูกเรียกหลายชื่อ
    เช่น "คู่ชง TEAPOT ครบชุด" กับ "ชุดคู่ชง TEAPOT (ทีมชนะเกม)" คือของกองเดียวกัน
    ใส่ไว้บรรทัดเดียว ระบบจะหักสต๊อกรวมกัน ไม่ต้องแยกสองกอง              */
@@ -3316,7 +3371,7 @@ function renderStock(){
    ตัดชื่อซ้ำออก แล้วดัน "อื่น ๆ" ไปไว้ท้ายสุดเสมอ                        */
 function giveList(){
   const all = (CFG.tradeOut || []).concat(CFG.premiumItems || []);
-  const out = [...new Set(all.map(v=>String(v).trim()).filter(Boolean))];
+  const out = normList(all);
   const i = out.findIndex(v => /^อื่น/.test(v));
   if(i >= 0) out.push(out.splice(i,1)[0]);
   return out;
@@ -3338,7 +3393,7 @@ function suggestGiven(key, status){
   const offer  = String(vendor ? (ep.vendor||'') : (ep.home||''));
   const hit = (CFG.tradeOut || []).filter(v => offer.indexOf(v) >= 0);
   /* เจอหลายอัน เอาอันที่ยาวสุด กันกรณีชื่อสั้นเป็นส่วนหนึ่งของชื่อยาว */
-  return hit.sort((a,b)=>b.length-a.length)[0] || '';
+  return normItem(hit.sort((a,b)=>b.length-a.length)[0] || '');
 }
 
 /* ยี่ห้อที่เขาถือมา ดูจากว่าของที่เอามาแลกเป็นข้นหวานหรือข้นจืด
@@ -3663,7 +3718,7 @@ function todayISO(){ return localDay(); }
    ของที่ให้ตอนลงทะเบียนหรือตอนแลกของยังติ๊กรายคนเหมือนเดิม สองชุดนี้จึงไม่ซ้ำกัน */
 let prizeTally = {};
 
-const prizeList = () => (CFG.gamePrizes && CFG.gamePrizes.length) ? CFG.gamePrizes : [];
+const prizeList = () => normList((CFG.gamePrizes && CFG.gamePrizes.length) ? CFG.gamePrizes : []);
 
 function prizeSum(tally){
   let n = 0;
@@ -3725,9 +3780,10 @@ function dayGive(iso, prizes, extras){
     const k = String(v).trim(); if(!k) return;
     sec[0].items[k] = (sec[0].items[k] || 0) + 1;
   }));
-  const pour = (src, into)=>{
-    Object.keys(src || {}).forEach(k=>{
-      const n = num((src[k] || {}).m) + num((src[k] || {}).e);
+  const pour = (raw, into)=>{
+    const src = normTally(raw);
+    Object.keys(src).forEach(k=>{
+      const n = num(src[k].m) + num(src[k].e);
       if(n) into[k] = (into[k] || 0) + n;
     });
   };
@@ -3792,8 +3848,10 @@ function renderPrizes(){
    ยอดรวมทั้งวันจะได้เท่าเดิม ไม่ต้องไปนั่งกรอกใหม่ */
 function fillDayFields(v){
   DAYF.forEach(id=>{ const el = $(id); if(el && v[id] !== undefined) el.value = v[id]; });
-  if(v.prizes && typeof v.prizes === 'object') prizeTally = JSON.parse(JSON.stringify(v.prizes));
-  if(v.extra  && typeof v.extra  === 'object') extraTally = JSON.parse(JSON.stringify(v.extra));
+  /* บันทึกเก่าเก็บชื่อของตามตอนนั้น ยุบให้เป็นชื่อมาตรฐานตั้งแต่ตอนเปิด
+     กดบันทึกทับเมื่อไหร่ ชื่อในฐานข้อมูลก็กลายเป็นชื่อใหม่ไปเลย        */
+  if(v.prizes && typeof v.prizes === 'object') prizeTally = normTally(v.prizes);
+  if(v.extra  && typeof v.extra  === 'object') extraTally = normTally(v.extra);
   ROUNDF.forEach(k=>{
     if(k === 'shops') return;
     if(v['d-m-'+k] === undefined && v['d-e-'+k] === undefined && v['d-'+k] !== undefined){
@@ -4630,6 +4688,7 @@ function openSettings(fromFile){
     brandAliases: clone(src.brandAliases || {}),
     statusOptions: clone(src.statusOptions || []),
     stock:        clone(src.stock || {}),
+    itemAliases:  clone(src.itemAliases || {}),
     packaging:    clone(src.packaging || []),
     recipes:      clone(src.recipes || []),
     tradeIn:      clone(src.tradeIn || []),
@@ -4640,6 +4699,8 @@ function openSettings(fromFile){
   $('set-tin').value   = (ed.tradeIn      || []).join('\n');
   $('set-tout').value  = giveList().join('\n');
   $('set-prize').value = (ed.gamePrizes   || []).join('\n');
+  $('set-ialias').value = Object.keys(ed.itemAliases || {})
+    .map(k=> k + ' = ' + (ed.itemAliases[k] || []).join(', ')).join('\n');
   $('set-stock').value = Object.keys(ed.stock || {})
     .map(k=> k + ' = ' + stockParts(ed.stock[k]).join(' + ')).join('\n');
   $('set-warn').style.display = db ? 'none' : 'block';
@@ -4849,6 +4910,15 @@ function collectSettings(){
   ed.premiumItems = [];   /* รวมมาไว้ใน tradeOut หมดแล้ว */
   ed.gamePrizes   = lines($('set-prize').value);
   ed.statusOptions = lines($('set-status').value);
+  /* ชื่อมาตรฐาน = ชื่ออื่นที่หมายถึงของชิ้นเดียวกัน คั่นด้วยคอมมา */
+  ed.itemAliases = {};
+  lines($('set-ialias').value).forEach(ln=>{
+    const i = ln.indexOf('=');  if(i < 1) return;
+    const std = ln.slice(0, i).trim();
+    const al  = ln.slice(i + 1).split(',').map(x=>x.trim()).filter(Boolean);
+    if(std && al.length) ed.itemAliases[std] = al;
+  });
+
   /* ขวาเครื่องหมายเท่ากับ เป็นเลขตัวเดียวหรือบวกกันหลายงวดก็ได้
      เก็บเป็นรายการของแต่ละงวด จะได้ย้อนดูได้ว่าเติมของมากี่รอบ รอบละเท่าไหร่
      บรรทัดไหนไม่มีเครื่องหมาย = หรือไม่มีเลขเลย ข้ามไป ไม่ทำให้ทั้งก้อนพัง */
@@ -4866,7 +4936,7 @@ function collectSettings(){
     packaging: ed.packaging, recipes: ed.recipes,
     tradeIn: ed.tradeIn, tradeOut: ed.tradeOut,
     premiumItems: ed.premiumItems, gamePrizes: ed.gamePrizes,
-    statusOptions: ed.statusOptions, stock: ed.stock,
+    statusOptions: ed.statusOptions, stock: ed.stock, itemAliases: ed.itemAliases,
     lineUrl: $('set-line').value.trim(), lineLabel: $('set-linelb').value.trim(),
     fbUrl: $('set-fb').value.trim(), fbLabel: $('set-fblb').value.trim(),
     driveFolders: parseFolders($('set-folders').value)
