@@ -61,12 +61,15 @@ body{
    บอกน้องหน้างานทางโทรศัพท์ได้ว่า "หัวข้อที่ 3" ไม่ต้องอ่านชื่อยาว ๆ
    ใช้ตัวนับของ CSS นับเอง เพิ่มหรือสลับการ์ดเมื่อไหร่ เลขขยับตามเอง
    นับแยกกันระหว่างหน้าหลังบ้านกับหน้าแก้ไขเนื้อหา แต่ละหน้าเริ่มที่ 1    */
-#s-admin,#s-settings{counter-reset:fold}
-#s-admin .card.fold>h2::before,#s-settings .card.fold>h2::before{
+#s-admin,#s-settings,#s-day{counter-reset:fold}
+#s-admin .card.fold>h2::before,#s-settings .card.fold>h2::before,
+#s-day .card>h2::before{
   counter-increment:fold;content:counter(fold);
   flex:0 0 auto;width:24px;height:24px;border-radius:7px;
   background:var(--navy);color:#fff;font-size:13px;font-weight:700;
   display:flex;align-items:center;justify-content:center}
+/* หัวข้อในหน้าบันทึกประจำวันไม่ได้พับได้ ต้องจัดแถวเองให้เลขอยู่หน้าชื่อ */
+#s-day .card>h2{display:flex;align-items:center;gap:10px}
 label{display:block;font-size:15px;font-weight:600;margin:16px 0 7px}
 label .opt{font-weight:400;color:var(--muted)}
 textarea{resize:vertical;min-height:80px;line-height:1.5}
