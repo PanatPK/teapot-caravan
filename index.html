@@ -3324,7 +3324,10 @@ function renderStock(){
   Object.keys(st).forEach(key=>{
     const parts = stockParts(st[key]);
     if(!parts.length) return;
-    const names = stNames(key);
+    /* ชื่อในช่องสต๊อกต้องผ่านตัวยุบชื่อด้วย ไม่งั้นพอไปตั้งให้ยุบสามชื่อเป็นชื่อเดียว
+       บรรทัดสต๊อกที่เขียนด้วยชื่อเก่าจะกลายเป็นชื่อที่ระบบไม่รู้จัก
+       ยุบแล้วเหลือชื่อเดียวก็ตัดตัวซ้ำทิ้ง จะได้ไม่หักสต๊อกซ้ำ            */
+    const names = [...new Set(stNames(key).map(normItem).filter(Boolean))];
     if(!names.length) return;
     names.forEach(n=>{ covered[stKey(n)] = 1; covered[stKey2(n)] = 1; });
 
