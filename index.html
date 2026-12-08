@@ -1061,6 +1061,22 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <label>ของรางวัลจากเกม <span class="opt">(กรอกเป็นจำนวนต่อรอบในหน้าบันทึกประจำวัน)</span></label>
       <textarea id="set-prize" rows="5"></textarea>
 
+      <label>ของที่ได้ตั้งแต่ลงทะเบียน
+        <span class="opt">(แจกหน้าบูธเลย ไม่ต้องเปิดโต๊ะแลกของ)</span></label>
+      <div class="row">
+        <div class="f"><label style="margin-top:0">ชื่อของ</label>
+          <input id="set-reggift" type="text" placeholder="กระเป๋าผ้า TEAPOT"></div>
+        <div class="f"><label style="margin-top:0">ใครได้บ้าง</label>
+          <select id="set-regwho">
+            <option value="">ไม่ต้องนับ</option>
+            <option value="nonvendor">ทุกคนที่ไม่ใช่ร้านค้า</option>
+            <option value="all">ทุกคนที่ลงทะเบียน</option>
+            <option value="scan">เฉพาะคนที่สแกนเอง</option>
+          </select></div>
+      </div>
+      <p class="sub" style="margin:8px 0 0">ตั้งแล้วระบบนับให้คนละชิ้นจากยอดรายชื่อเลย
+        ใครที่ถูกติ๊กของชิ้นนี้ที่โต๊ะแลกของไปแล้ว ระบบหักออกให้ ไม่นับซ้ำ</p>
+
       <label>ของชิ้นเดียวกันที่เรียกหลายชื่อ
         <span class="opt">(บรรทัดละ ชื่อที่จะใช้ = ชื่ออื่น, ชื่ออื่น)</span></label>
       <textarea id="set-ialias" rows="4"
@@ -1190,7 +1206,7 @@ const EDITABLE = ['brand','schedule','venues','statusOptions','shopTypeOptions',
                   'dailyCupsOptions','tradeBrands','tradeRule','pdpaText','packaging',
                   'recipes','lineUrl','lineLabel','fbUrl','fbLabel','driveFolders',
                   'brandOptions','brandAliases','entryPoints','tradeIn','tradeOut',
-                  'premiumItems','gamePrizes','itemAliases','stock','kpi'];
+                  'premiumItems','gamePrizes','itemAliases','regGift','stock','kpi'];
 /* ค่าจากไฟล์ระบบทับไฟล์เนื้อหาเสมอ อัปไฟล์เนื้อหาใหม่จึงลบ firebase ทิ้งไม่ได้ */
 const SYS_KEYS = ['firebase','collections','adminPin','sheetUrl','sheetToken','sheetDocUrl'];
 let CFG = Object.assign({}, FILE_CFG);
@@ -3204,6 +3220,33 @@ function normTally(obj){
    ที่บันทึกตอนยังแยกสองช่อง รวมแล้วตัดตัวซ้ำออก กันนับเบิ้ล              */
 const givenAll = t => normList(listOf(t,'given').concat(realPremium(t)));
 
+/* ---------- ของที่ได้ตั้งแต่ลงทะเบียน ----------
+   กระเป๋าผ้าแจกตอนลงทะเบียน ไม่ต้องเปิดโต๊ะแลกของ
+   คนที่สแกนแล้วเดินกลับเลย จึงไม่มีรายการแลกให้ระบบนับ
+   ตรงนี้นับจากยอดรายชื่อโดยตรง แล้วหักคนที่ถูกติ๊กของชิ้นนี้
+   ที่โต๊ะแลกของไปแล้วออก จะได้ไม่นับซ้ำ                                 */
+function regGift(){
+  const g = CFG.regGift || {};
+  const item = normItem(g.item || '');
+  const who  = String(g.who || '');
+  return (item && who) ? { item, who } : null;
+}
+/* ใครได้บ้าง ตามกติกาที่ตั้งไว้ในหลังบ้าน
+   nonvendor = ทุกคนที่ไม่ใช่ร้านค้า · scan = เฉพาะคนที่สแกนเอง · all = ทุกคน */
+function regGiftGot(l, who){
+  if(who === 'all')  return true;
+  if(who === 'scan') return l.source !== 'manual';
+  return !/ขาย|ร้าน/.test(l.status || '');
+}
+function regGiftPeople(L, T){
+  const g = regGift(); if(!g) return [];
+  const already = {};
+  (T || []).forEach(t=>{
+    if(t.leadId && givenAll(t).indexOf(g.item) >= 0) already[t.leadId] = 1;
+  });
+  return (L || []).filter(l=> regGiftGot(l, g.who) && !already[l._id || l.localId]);
+}
+
 /* ---------- นับของที่แจกไปแล้วทั้งทริป ----------
    สองทาง รวมกันเป็นก้อนเดียว
    หนึ่ง ของที่ติ๊กรายคนที่โต๊ะแลกของ นับหนึ่งชิ้นต่อหนึ่งคนที่ติ๊ก
@@ -3225,6 +3268,12 @@ function givenTally(){
       });
     });
   });
+  /* กระเป๋าที่ได้ตั้งแต่ลงทะเบียน นับเข้าสต๊อกด้วย ไม่งั้นของจะดูเหลือเยอะกว่าจริง */
+  const g = regGift();
+  if(g){
+    const n = regGiftPeople(leads, trades).length;
+    if(n) t[g.item] = (t[g.item] || 0) + n;
+  }
   return t;
 }
 
@@ -3259,6 +3308,12 @@ function renderWho(){
         if(n) loose[k] = (loose[k]||0) + n;
       });
     });
+  });
+  /* กระเป๋าที่ได้ตั้งแต่ลงทะเบียน เข้าคอลัมน์ตามว่าชื่อนั้นสแกนเองหรือทีมเก็บมา */
+  const rg = regGift();
+  if(rg) regGiftPeople(leads, trades).forEach(l=>{
+    const into = l.source === 'manual' ? manual : scan;
+    into[rg.item] = (into[rg.item] || 0) + 1;
   });
 
   $('a-who-sum').innerHTML = 'คนที่สแกนเอง <b>' + nScan + '</b> คน · '
@@ -3803,13 +3858,19 @@ function renderExtras(){
    จึงมาจากก้อนเดียวกันเสมอ ขัดกันไม่ได้                                  */
 function dayGive(iso, prizes, extras){
   const sec = [
+    { title:'จากการลงทะเบียน', items:{} },
     { title:'จากโต๊ะแลกของ', items:{} },
     { title:'ของรางวัลจากเกม', items:{} },
     { title:'แจกเพิ่ม ไม่ผูกชื่อคน', items:{} }
   ];
+  const rg = regGift();
+  if(rg){
+    const n = regGiftPeople(dayLeads(iso), dayTrades(iso)).length;
+    if(n) sec[0].items[rg.item] = n;
+  }
   dayTrades(iso).forEach(t=> givenAll(t).forEach(v=>{
     const k = String(v).trim(); if(!k) return;
-    sec[0].items[k] = (sec[0].items[k] || 0) + 1;
+    sec[1].items[k] = (sec[1].items[k] || 0) + 1;
   }));
   const pour = (raw, into)=>{
     const src = normTally(raw);
@@ -3818,8 +3879,8 @@ function dayGive(iso, prizes, extras){
       if(n) into[k] = (into[k] || 0) + n;
     });
   };
-  pour(prizes, sec[1].items);
-  pour(extras, sec[2].items);
+  pour(prizes, sec[2].items);
+  pour(extras, sec[3].items);
 
   let total = 0;
   const all = {};
@@ -3927,9 +3988,10 @@ function crossCheck(){
   const g   = dayGive(d, prizeTally, extraTally);
   const n   = x => Object.keys(x).reduce((a,k)=> a + x[k], 0);
   const trs = dayTrades(d).length;
-  el.textContent = 'ยอดนี้มาจาก โต๊ะแลกของ ' + n(g.sec[0].items) + ' ชิ้น (จาก ' + trs
-    + ' รายการแลก) · ของรางวัลเกม ' + n(g.sec[1].items) + ' ชิ้น · แจกเพิ่ม '
-    + n(g.sec[2].items) + ' ชิ้น · วันนี้มีคนในระบบ ' + dayLeads(d).length + ' คน'
+  el.textContent = 'ยอดนี้มาจาก ลงทะเบียน ' + n(g.sec[0].items) + ' ชิ้น · โต๊ะแลกของ '
+    + n(g.sec[1].items) + ' ชิ้น (จาก ' + trs
+    + ' รายการแลก) · ของรางวัลเกม ' + n(g.sec[2].items) + ' ชิ้น · แจกเพิ่ม '
+    + n(g.sec[3].items) + ' ชิ้น · วันนี้มีคนในระบบ ' + dayLeads(d).length + ' คน'
     + ' · ถ้านับของในกล่องแล้วไม่ตรง แปลว่ามีของที่แจกไปแล้วยังไม่ได้ลง'
     + ' ไปเพิ่มที่โต๊ะแลกของหรือการ์ดของที่แจกเพิ่ม';
 }
@@ -4744,6 +4806,7 @@ function openSettings(fromFile){
     statusOptions: clone(src.statusOptions || []),
     stock:        clone(src.stock || {}),
     itemAliases:  clone(src.itemAliases || {}),
+    regGift:      clone(src.regGift || {}),
     packaging:    clone(src.packaging || []),
     recipes:      clone(src.recipes || []),
     tradeIn:      clone(src.tradeIn || []),
@@ -4754,6 +4817,8 @@ function openSettings(fromFile){
   $('set-tin').value   = (ed.tradeIn      || []).join('\n');
   $('set-tout').value  = giveList().join('\n');
   $('set-prize').value = (ed.gamePrizes   || []).join('\n');
+  $('set-reggift').value = (ed.regGift || {}).item || '';
+  $('set-regwho').value  = (ed.regGift || {}).who  || '';
   $('set-ialias').value = Object.keys(ed.itemAliases || {})
     .map(k=> k + ' = ' + (ed.itemAliases[k] || []).join(', ')).join('\n');
   $('set-stock').value = Object.keys(ed.stock || {})
@@ -4965,6 +5030,8 @@ function collectSettings(){
   ed.premiumItems = [];   /* รวมมาไว้ใน tradeOut หมดแล้ว */
   ed.gamePrizes   = lines($('set-prize').value);
   ed.statusOptions = lines($('set-status').value);
+  ed.regGift = { item: $('set-reggift').value.trim(), who: $('set-regwho').value };
+
   /* ชื่อมาตรฐาน = ชื่ออื่นที่หมายถึงของชิ้นเดียวกัน คั่นด้วยคอมมา */
   ed.itemAliases = {};
   lines($('set-ialias').value).forEach(ln=>{
@@ -4992,6 +5059,7 @@ function collectSettings(){
     tradeIn: ed.tradeIn, tradeOut: ed.tradeOut,
     premiumItems: ed.premiumItems, gamePrizes: ed.gamePrizes,
     statusOptions: ed.statusOptions, stock: ed.stock, itemAliases: ed.itemAliases,
+    regGift: ed.regGift,
     lineUrl: $('set-line').value.trim(), lineLabel: $('set-linelb').value.trim(),
     fbUrl: $('set-fb').value.trim(), fbLabel: $('set-fblb').value.trim(),
     driveFolders: parseFolders($('set-folders').value)
