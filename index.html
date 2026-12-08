@@ -1347,6 +1347,9 @@ const hasVal = v => v !== undefined && v !== null && v !== ''
 
 const FILE_VER = +(FILE_CFG.contentVersion || 0);
 let cfgSource = 'file', cfgSavedAt = '', cfgRemoteVer = 0, cfgHasRemote = false;
+/* เวลาที่เนื้อหาบนเซิร์ฟเวอร์ถูกเซฟล่าสุด ตอนเราเปิดหน้าแก้ไข
+   null = ยังไม่เคยเปิดหน้าแก้ไขในรอบนี้ ไม่ต้องเตือน                   */
+let cfgLoadedAt = null;
 let cfgEdited = [];   /* หัวข้อที่ถูกแก้จากหลังบ้าน ไฟล์ใหม่จะไม่ทับ */
 
 async function loadRemoteConfig(){
@@ -1389,11 +1392,28 @@ async function saveRemoteConfig(obj){
   const same = (a,b)=>{ try{ return JSON.stringify(a) === JSON.stringify(b); }catch(e){ return false; } };
   const edited = Object.keys(obj).filter(k =>
     EDITABLE.indexOf(k) >= 0 && KEEP_REMOTE.indexOf(k) < 0 && !same(obj[k], FILE_CFG[k]));
+  /* มีคนอื่นกดบันทึกเนื้อหาแทรกเข้ามาระหว่างที่เราเปิดหน้าแก้ไขอยู่หรือเปล่า
+     เนื้อหาเซฟทั้งก้อน ถ้าทับไปของเขาจะหายหมด ต้องถามก่อน                */
+  try{
+    const cur = await FS.getDoc(FS.doc(db, COL.settings, 'config'));
+    const now = cur.exists() ? (cur.data().updatedAt || '') : '';
+    if(cfgLoadedAt !== null && now !== cfgLoadedAt){
+      const who = now ? new Date(now).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'}) : '';
+      if(!confirm('มีคนอื่นแก้เนื้อหาแล้วกดบันทึกไปก่อนหน้านี้'
+        + (who ? ' เมื่อ ' + who : '') + '\n\n'
+        + 'กด ตกลง = ทับด้วยที่แก้ในหน้านี้ ของเขาจะหาย\n'
+        + 'กด ยกเลิก = ออกแล้วเข้าหน้าแก้ไขเนื้อหาใหม่ จะได้เห็นของเขาก่อน'))
+        throw new Error('ยกเลิกการบันทึก');
+    }
+  }catch(e){ if(e && e.message === 'ยกเลิกการบันทึก') throw e; }
+
+  const stamp = new Date().toISOString();
   await FS.setDoc(FS.doc(db, COL.settings, 'config'),
     Object.assign({}, obj, { contentVersion: FILE_VER, editedKeys: edited,
-                             updatedAt: new Date().toISOString() }));
+                             updatedAt: stamp }));
+  cfgLoadedAt = stamp;
   cfgEdited = edited;
-  cfgSource = 'remote'; cfgRemoteVer = FILE_VER; cfgSavedAt = new Date().toISOString();
+  cfgSource = 'remote'; cfgRemoteVer = FILE_VER; cfgSavedAt = stamp;
 }
 
 /* ===================================================================
@@ -3721,6 +3741,11 @@ function todayISO(){ return localDay(); }
    ของที่ให้ตอนลงทะเบียนหรือตอนแลกของยังติ๊กรายคนเหมือนเดิม สองชุดนี้จึงไม่ซ้ำกัน */
 let prizeTally = {};
 
+/* เวลาที่บันทึกประจำวันของวันที่เปิดอยู่ถูกเซฟล่าสุด
+   หน้างานมีหลายเครื่องเปิดวันเดียวกันได้ ใครกดเซฟทีหลังจะทับของคนแรก
+   เก็บไว้เทียบตอนกดเซฟ ถ้าไม่ตรงแปลว่ามีคนบันทึกแทรกเข้ามา ต้องถามก่อน */
+let dayStamp = '';
+
 const prizeList = () => normList((CFG.gamePrizes && CFG.gamePrizes.length) ? CFG.gamePrizes : []);
 
 function prizeSum(tally){
@@ -3975,17 +4000,20 @@ async function openDay(date){
   DAYF.forEach(id=>{ const el = $(id); if(el) el.value = NUMF.has(id) ? 0 : ''; });
   prizeTally = {};
   extraTally = {};
+  dayStamp = '';
   if(db){
     try{
       const snap = await FS.getDoc(FS.doc(db, COL.days, d));
       if(snap.exists()){
         const v = snap.data();
+        /* จำเวลาที่บันทึกล่าสุดไว้ ตอนกดเซฟจะได้รู้ว่ามีคนอื่นบันทึกแทรกมั้ย */
+        dayStamp = v.updatedAt || '';
         fillDayFields(v);
       }
     }catch(e){ console.warn(e); }
   }else{
     const v = LS.get('day_'+d, null);
-    if(v) fillDayFields(v);
+    if(v){ dayStamp = v.updatedAt || ''; fillDayFields(v); }
   }
   /* เติมจังหวัด อำเภอ และชื่อตลาดจากตารางเดินทางถ้ายังว่าง
      เติมให้เฉพาะช่องที่ยังไม่มีค่า พิมพ์ทับได้เสมอ หน้างานย้ายจุดก็แก้ได้ */
@@ -4071,7 +4099,24 @@ async function saveDay(){
   LS.set('day_'+d, rec);
   const btn = $('d-save'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
   try{
+    /* มีคนอื่นกดบันทึกวันเดียวกันแทรกเข้ามาระหว่างที่เราเปิดหน้าอยู่หรือเปล่า
+       ถ้ามี การกดเซฟตอนนี้จะทับของเขาทั้งแถว ต้องถามก่อนเสมอ            */
+    if(db){
+      const cur = await FS.getDoc(FS.doc(db, COL.days, d));
+      const now = cur.exists() ? (cur.data().updatedAt || '') : '';
+      if(now !== dayStamp){
+        const who = now ? new Date(now).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'}) : '';
+        if(!confirm('มีคนอื่นกดบันทึกวันที่ ' + thaiDate(d) + ' ไปแล้ว'
+          + (who ? ' เมื่อ ' + who : '') + '\n\n'
+          + 'กด ตกลง = ทับด้วยตัวเลขในหน้านี้ ของเขาจะหาย\n'
+          + 'กด ยกเลิก = ออกไปกดโหลดใหม่ก่อน แล้วค่อยกรอกเพิ่ม')){
+          btn.disabled = false; btn.textContent = 'บันทึกวันนี้';
+          return;
+        }
+      }
+    }
     if(db) await FS.setDoc(FS.doc(db, COL.days, d), rec);
+    dayStamp = rec.updatedAt;
     let msg = 'บันทึกวันที่ ' + d + ' แล้ว';
     if(sheetOn()){
       const okSheet = await pushDay(rec);
@@ -4674,6 +4719,10 @@ async function buildAllFolders(){
 }
 
 function openSettings(fromFile){
+  /* จำว่าเนื้อหาบนเซิร์ฟเวอร์ถูกเซฟล่าสุดเมื่อไหร่ ตอนที่เราเปิดหน้านี้
+     ตอนกดบันทึกจะได้รู้ว่ามีคนอื่นแก้แทรกเข้ามาระหว่างนั้นหรือเปล่า      */
+  cfgLoadedAt = cfgSavedAt || '';
+
   /* กู้ค่าจากไฟล์ = เอาเนื้อหาจากไฟล์ แต่ลิงก์โฟลเดอร์กับลิงก์ LINE เพจ
      ที่ทีมงานกรอกไว้ยังอยู่ ไม่ต้องมานั่งวางใหม่ทุกครั้ง                   */
   const src = fromFile
