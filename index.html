@@ -937,6 +937,7 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <div id="d-extras"></div>
       <div class="sumline big" style="margin-top:12px">
         <span><span class="dot auto"></span>รวมของที่แจกเพิ่ม</span><b id="d-extra-total">0</b></div>
+      <p class="stnote warn" id="d-extra-warn" style="display:none;margin-top:10px"></p>
     </div>
 
     <div class="card">
@@ -3904,8 +3905,10 @@ function giveNoteText(iso, prizes, extras, more){
   });
   if(!out.length) return String(more || '').trim();
   out.push('รวม ' + g.total + ' ชิ้น');
+  /* ข้อความที่สตาฟพิมพ์เอง ต่อท้ายพร้อมหัวข้อกำกับ
+     ไม่งั้นคนเปิดชีตจะนึกว่าเป็นยอดอีกชุดที่ขัดกับยอดข้างบน            */
   const extraTxt = String(more || '').trim();
-  if(extraTxt) out.push('', extraTxt);
+  if(extraTxt) out.push('', 'หมายเหตุเพิ่มเติม (พิมพ์เอง ไม่ได้นับรวมข้างบน)', extraTxt);
   return out.join('\n');
 }
 
@@ -3964,7 +3967,27 @@ function dayTotal(){
   const g = dayGive($('d-date').value, prizeTally, extraTally);
   const sp = $('d-sum-premium'); if(sp) sp.textContent = g.total;
   drawGiveSum(g);
+  warnDoubleGift(g);
   crossCheck();
+}
+
+/* ---------- กันกรอกของที่ระบบนับให้อยู่แล้วซ้ำ ----------
+   กระเป๋าผ้านับจากยอดลงทะเบียนให้เองแล้ว ถ้าไปกรอกมือในการ์ดของรางวัล
+   หรือการ์ดของที่แจกเพิ่มอีก มันจะบวกทับ ยอดพองขึ้นมาโดยไม่ตั้งใจ
+   เตือนทันทีที่พิมพ์ จะได้เห็นก่อนกดบันทึก                               */
+function warnDoubleGift(g){
+  const el = $('d-extra-warn'); if(!el) return;
+  const rg = regGift();
+  if(!rg){ el.style.display = 'none'; return; }
+  const n = v => num((v[rg.item] || {}).m) + num((v[rg.item] || {}).e);
+  const typed = n(prizeTally) + n(extraTally);
+  if(!typed){ el.style.display = 'none'; return; }
+  const auto = g.sec[0].items[rg.item] || 0;
+  el.style.display = 'block';
+  el.textContent = rg.item + ' ระบบนับจากยอดลงทะเบียนให้แล้ว ' + auto
+    + ' ชิ้น ที่กรอกมือเพิ่มอีก ' + typed + ' ชิ้นจะถูกบวกทับ รวมเป็น ' + (auto + typed)
+    + ' ถ้าเป็นคนที่ลงทะเบียนไว้แล้ว ให้ลบเลขที่กรอกออก'
+    + ' กรอกเฉพาะที่ยกให้คนซึ่งไม่มีชื่อในระบบเลย';
 }
 
 /* ตารางย่อยใต้ยอดรวม โชว์ว่ายอดนั้นมาจากของชิ้นไหนบ้าง
@@ -4579,7 +4602,8 @@ async function renderTripReport(){
   /* ของรางวัลเกม รวมทุกวัน แยกตามรายการ เอาไปกรอกรายงานลูกค้าได้ตรง ๆ */
   const pz = {};
   days.forEach(v=>{
-    const t = v.prizes || {};
+    /* ยุบชื่อก่อนรวม ของกองเดียวที่เคยเรียกหลายชื่อจะได้เป็นแถวเดียว */
+    const t = normTally(v.prizes);
     Object.keys(t).forEach(k=>{ pz[k] = (pz[k]||0) + num(t[k].m) + num(t[k].e); });
   });
   const pe = Object.entries(pz).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
