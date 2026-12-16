@@ -668,6 +668,11 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
           <select id="a-f-venue"><option value="">ทุกจุด</option></select>
           <select id="a-f-status"><option value="">ทุกสถานะ</option></select>
           <select id="a-f-entry"><option value="">ทุกกลุ่ม</option></select>
+          <select id="a-f-src" title="รายชื่อมาจากไหน">
+            <option value="">ทุกที่มา</option>
+            <option value="scan">เฉพาะที่ลูกค้าสแกนเอง</option>
+            <option value="manual">เฉพาะที่ทีมเพิ่มเอง</option>
+          </select>
           <div class="fcell nr"><span>ตั้งแต่วันที่</span><input id="a-f-from" type="date"></div>
           <div class="fcell"><span>ถึงวันที่</span><input id="a-f-to" type="date"></div>
         </div>
@@ -1031,6 +1036,14 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <p class="sub">ใส่ชื่อจุด เลือกวันที่ แล้วเลือกรอบ วันไหนลงรอบเดียวเลือก ทั้งวัน วันไหนลงสองจุดให้ทำสองแถววันเดียวกัน แถวหนึ่งเช้า อีกแถวเย็น ระบบเรียงวันให้เองหลังเลือก ชื่อจุดพิมพ์เป็น จังหวัด — ชื่อตลาด ระบบจะแยกจังหวัดไปลงชีตให้เอง</p>
       <div id="set-sched"></div>
       <button class="addbtn" id="set-add-sched">+ เพิ่มจุด</button>
+
+      <label>จุดเดียวกันที่เรียกหลายชื่อ
+        <span class="opt">(บรรทัดละ ชื่อที่จะใช้ = ชื่ออื่น, ชื่ออื่น)</span></label>
+      <textarea id="set-valias" rows="3"
+        placeholder="สุราษฎร์ธานี — ตลาด Sunny = สุราษฎร์ธานี - ตลาดซันนี่, ตลาดซันนี่"></textarea>
+      <p class="sub" style="margin:8px 0 0">ที่เดียวกันแต่สะกดคนละแบบ เช่น ตลาดซันนี่ กับ ตลาด Sunny
+        ใส่ตรงนี้แล้วระบบยุบเป็นชื่อเดียวทุกที่ ทั้งดรอปดาวน์ รายชื่อ รายงาน และชีต
+        ของที่บันทึกไปแล้วรวมให้ย้อนหลังเลย ไม่ต้องไปไล่แก้ทีละคน</p>
     </div>
 
     <div class="card fold" data-fold="s-brand">
@@ -1207,7 +1220,7 @@ const EDITABLE = ['brand','schedule','venues','statusOptions','shopTypeOptions',
                   'dailyCupsOptions','tradeBrands','tradeRule','pdpaText','packaging',
                   'recipes','lineUrl','lineLabel','fbUrl','fbLabel','driveFolders',
                   'brandOptions','brandAliases','entryPoints','tradeIn','tradeOut',
-                  'premiumItems','gamePrizes','itemAliases','regGift','stock','kpi'];
+                  'premiumItems','gamePrizes','itemAliases','venueAliases','regGift','stock','kpi'];
 /* ค่าจากไฟล์ระบบทับไฟล์เนื้อหาเสมอ อัปไฟล์เนื้อหาใหม่จึงลบ firebase ทิ้งไม่ได้ */
 const SYS_KEYS = ['firebase','collections','adminPin','sheetUrl','sheetToken','sheetDocUrl'];
 let CFG = Object.assign({}, FILE_CFG);
@@ -1509,12 +1522,36 @@ function recomputeVenues(){
   const seen = {};
   VENUES = [];
   raw.filter(Boolean).forEach(v=>{
-    const t = String(v).replace(/\s+/g,' ').trim();
+    /* จุดที่ตั้งชื่ออื่นไว้ ยุบมาเป็นชื่อหลักตั้งแต่ตรงนี้ จะได้ไม่ขึ้นสองอันในดรอปดาวน์ */
+    const t0 = String(v).replace(/\s+/g,' ').trim();
+    const t  = vAliasMap()[vKeyRaw(t0)] || t0;
     const i = t.search(/[—–-]/);
     const k = (i < 0 ? t : t.slice(0,i).trim() + ' — ' + t.slice(i+1).trim()).toLowerCase();
     if(!seen[k]){ seen[k] = 1; VENUES.push(t); }
   });
   venueMapCache = null;
+}
+
+/* ---------- จุดเดียวกันที่เรียกคนละชื่อ ----------
+   เช่น ตลาดซันนี่ กับ ตลาด Sunny คนละตัวสะกดแต่เป็นที่เดียวกัน
+   ตั้งไว้ในหน้าตั้งค่าแล้วระบบยุบให้เป็นชื่อเดียวย้อนหลัง ไม่ต้องไล่แก้ทีละแถว
+   เทียบแบบตัดช่องว่างและขีดทิ้ง พิมพ์เว้นวรรคไม่เท่ากันก็ยังจับคู่ได้ */
+const vKeyRaw = v => String(v || '').replace(/[\s—–-]+/g,'').toLowerCase();
+let vAliasCache = null, vAliasFrom = null;
+function vAliasMap(){
+  const src = JSON.stringify(CFG.venueAliases || {});
+  if(vAliasCache && vAliasFrom === src) return vAliasCache;
+  const m = {};
+  const AL = CFG.venueAliases || {};
+  Object.keys(AL).forEach(std=>{
+    const name = String(std).replace(/\s+/g,' ').trim();
+    if(!name) return;
+    [].concat(name, AL[std] || []).forEach(a=>{
+      const k = vKeyRaw(a); if(k) m[k] = name;
+    });
+  });
+  vAliasCache = m; vAliasFrom = src;
+  return m;
 }
 
 /* ---------- ยุบชื่อจุดที่ต่างกันแค่ขีดคั่น ----------
@@ -1540,6 +1577,8 @@ function venueMap(){
 function normVenue(v){
   const t = String(v || '').replace(/\s+/g,' ').trim();
   if(!t) return '';
+  const al = vAliasMap()[vKeyRaw(t)];
+  if(al) return al;
   const hit = venueMap()[venueKey(t)];
   if(hit) return hit;
   const i = t.search(/[—–-]/);
@@ -2296,10 +2335,14 @@ function fillFilters(){
 function filtered(){
   const v = $('a-f-venue').value, s = $('a-f-status').value, g = $('a-f-entry').value;
   const from = $('a-f-from').value, to = $('a-f-to').value;
+  const sc = $('a-f-src').value;
   return leads.filter(l=>{
     if(v && normVenue(l.venue) !== v) return false;
     if(s && l.status !== s) return false;
     if(g && l.entry !== g) return false;
+    /* ที่มาของรายชื่อ manual = ทีมเดินเก็บมาเอง ที่เหลือคือลูกค้าสแกนเอง */
+    if(sc === 'manual' && l.source !== 'manual') return false;
+    if(sc === 'scan'   && l.source === 'manual') return false;
     const d = dayOf(l);
     if(from && d < from) return false;
     if(to && d > to) return false;
@@ -2480,10 +2523,20 @@ function renderAdmin(){
       </tr>`).join('')
       : `<tr><td colspan="12" style="color:var(--muted);padding:18px 8px">ยังไม่มีข้อมูล</td></tr>`) +
     `</tbody>`;
-  const mN = shown.filter(l=>l.source === 'manual').length;
-  $('a-manual-note').innerHTML = mN
-    ? '<b class="manual">ชื่อสีน้ำเงิน</b> คือรายชื่อที่ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน ' + mN + ' คนในหน้านี้'
-    : '';
+  /* นับจากชุดที่กรองไว้ทั้งก้อน ไม่ใช่แค่ 50 แถวที่โชว์ จะได้เป็นยอดจริง
+     อยากดูเฉพาะชื่อที่ทีมเพิ่มเอง เลือกที่ดรอปดาวน์ ที่มา ได้เลย */
+  const mN = rows.filter(l=>l.source === 'manual').length;
+  const sN = rows.length - mN;
+  const srcSel = $('a-f-src').value;
+  $('a-manual-note').innerHTML = !rows.length ? ''
+    : srcSel === 'manual'
+      ? '<b class="manual">เฉพาะรายชื่อที่ทีมเพิ่มเอง</b> ' + mN + ' คน'
+    : srcSel === 'scan'
+      ? 'เฉพาะรายชื่อที่ลูกค้าสแกนเอง ' + sN + ' คน'
+    : mN
+      ? '<b class="manual">ชื่อสีน้ำเงิน</b> คือรายชื่อที่ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน '
+        + mN + ' คน · ลูกค้าสแกนเอง ' + sN + ' คน · กรองดูทีละกลุ่มได้ที่ช่อง ทุกที่มา'
+      : '';
   $('a-more').textContent = rows.length > 50
     ? `แสดง 50 รายการล่าสุดจากทั้งหมด ${rows.length} รายการ ดาวน์โหลด CSV เพื่อดูครบ` : '';
 }
@@ -3018,12 +3071,13 @@ async function dailyImage(theDay){
 
 function downloadCSV(){
   const rows = filtered();
-  const head = ['วันที่','เวลา','ชื่อ','เบอร์','จุด','ชงไว้ทำอะไร','กลุ่ม','ข้นหวานที่ใช้','ข้นจืดที่ใช้','นำมาแลก','ได้รับ','พรีเมียม'];
+  const head = ['วันที่','เวลา','ชื่อ','ที่มา','เบอร์','จุด','ชงไว้ทำอะไร','กลุ่ม','ข้นหวานที่ใช้','ข้นจืดที่ใช้','นำมาแลก','ได้รับ','พรีเมียม'];
   const esc2 = s => `"${String(s==null?'':s).replace(/"/g,'""')}"`;
   const body = rows.map(l=>{
     const d = new Date(l.createdAt||Date.now());
     return [dayOf(l), d.toLocaleTimeString('th-TH'),
-      l.name,l.phone,normVenue(l.venue),l.status,
+      l.name, l.source === 'manual' ? 'ทีมเพิ่มเอง' : 'ลูกค้าสแกนเอง',
+      l.phone,normVenue(l.venue),l.status,
       ((CFG.entryPoints||{})[l.entry]||{}).name || '', l.brandSweet, l.brandPlain,
       (tradeOf(l)||{}).brought || '', (tradeOf(l)||{}).given || '', (tradeOf(l)||{}).premium || ''
     ].map(esc2).join(',');
@@ -4026,7 +4080,7 @@ const foldersOf = iso => (LS.get('dfolders',{})[iso]) || (CFG.driveFolders||{})[
 /* ชื่อจุดเก็บเป็น "จังหวัด — ชื่อตลาด" ตัดเอาเฉพาะจังหวัดข้างหน้ามาใช้
    ไม่มีขีดคั่นก็คืนค่าว่าง ดีกว่าเดาผิดแล้วลงจังหวัดมั่วในชีต */
 function provinceOf(venue){
-  const t = String(venue || '');
+  const t = normVenue(venue);
   const i = t.search(/[—–-]/);
   return i > 0 ? t.slice(0, i).trim() : '';
 }
@@ -4034,7 +4088,7 @@ function provinceOf(venue){
 /* เอาเฉพาะชื่อตลาดหลังขีด จังหวัดมีช่องของตัวเองในชีตอยู่แล้ว ไม่ต้องซ้ำ
    ชื่อที่ไม่มีขีดคั่น คืนทั้งก้อนไปเลย สตาฟพิมพ์เองมาแบบไหนก็ได้แบบนั้น */
 function marketOf(venue){
-  const t = String(venue || '').trim();
+  const t = normVenue(venue);
   const i = t.search(/[—–-]/);
   return i > 0 ? t.slice(i + 1).trim() : t;
 }
@@ -4830,6 +4884,7 @@ function openSettings(fromFile){
     statusOptions: clone(src.statusOptions || []),
     stock:        clone(src.stock || {}),
     itemAliases:  clone(src.itemAliases || {}),
+    venueAliases: clone(src.venueAliases || {}),
     regGift:      clone(src.regGift || {}),
     packaging:    clone(src.packaging || []),
     recipes:      clone(src.recipes || []),
@@ -4845,6 +4900,8 @@ function openSettings(fromFile){
   $('set-regwho').value  = (ed.regGift || {}).who  || '';
   $('set-ialias').value = Object.keys(ed.itemAliases || {})
     .map(k=> k + ' = ' + (ed.itemAliases[k] || []).join(', ')).join('\n');
+  $('set-valias').value = Object.keys(ed.venueAliases || {})
+    .map(k=> k + ' = ' + (ed.venueAliases[k] || []).join(', ')).join('\n');
   $('set-stock').value = Object.keys(ed.stock || {})
     .map(k=> k + ' = ' + stockParts(ed.stock[k]).join(' + ')).join('\n');
   $('set-warn').style.display = db ? 'none' : 'block';
@@ -5065,6 +5122,15 @@ function collectSettings(){
     if(std && al.length) ed.itemAliases[std] = al;
   });
 
+  /* จุดเดียวกันที่เรียกคนละชื่อ เก็บแบบเดียวกับชื่อของ */
+  ed.venueAliases = {};
+  lines($('set-valias').value).forEach(ln=>{
+    const i = ln.indexOf('=');  if(i < 1) return;
+    const std = ln.slice(0, i).trim();
+    const al  = ln.slice(i + 1).split(',').map(x=>x.trim()).filter(Boolean);
+    if(std && al.length) ed.venueAliases[std] = al;
+  });
+
   /* ขวาเครื่องหมายเท่ากับ เป็นเลขตัวเดียวหรือบวกกันหลายงวดก็ได้
      เก็บเป็นรายการของแต่ละงวด จะได้ย้อนดูได้ว่าเติมของมากี่รอบ รอบละเท่าไหร่
      บรรทัดไหนไม่มีเครื่องหมาย = หรือไม่มีเลขเลย ข้ามไป ไม่ทำให้ทั้งก้อนพัง */
@@ -5083,6 +5149,7 @@ function collectSettings(){
     tradeIn: ed.tradeIn, tradeOut: ed.tradeOut,
     premiumItems: ed.premiumItems, gamePrizes: ed.gamePrizes,
     statusOptions: ed.statusOptions, stock: ed.stock, itemAliases: ed.itemAliases,
+    venueAliases: ed.venueAliases,
     regGift: ed.regGift,
     lineUrl: $('set-line').value.trim(), lineLabel: $('set-linelb').value.trim(),
     fbUrl: $('set-fb').value.trim(), fbLabel: $('set-fblb').value.trim(),
@@ -5128,6 +5195,8 @@ $('set-save').onclick = async ()=>{
     await saveRemoteConfig(data);
     EDITABLE.forEach(k=>{ if(data[k] !== undefined) CFG[k] = data[k]; });
     recomputeVenues(); buildRegister();
+    /* ชื่อจุดที่เพิ่งยุบรวม ให้ตารางหลังบ้านอัปเดตตามทันที ไม่ต้องกดโหลดใหม่ */
+    if(leads.length){ fillFilters(); renderAdmin(); }
     toast('บันทึกแล้ว ทุกคนเห็นทันที');
   }catch(e){
     toast(e.code === 'permission-denied'
@@ -5312,7 +5381,7 @@ $('btn-del-filtered').onclick = ()=>{
   const rows = filtered();
   if(!rows.length) return toast('ไม่มีรายการให้ลบ');
   /* ไม่ได้ตั้งตัวกรอง = กดทีเดียวลบทั้งทริป ให้พิมพ์ยืนยันเหมือนปุ่มล้างทั้งระบบ */
-  const noFilter = !['a-f-venue','a-f-status','a-f-entry','a-f-from','a-f-to'].some(id => $(id).value);
+  const noFilter = !['a-f-venue','a-f-status','a-f-entry','a-f-src','a-f-from','a-f-to'].some(id => $(id).value);
   if(noFilter && rows.length === leads.length){
     if(prompt('ยังไม่ได้ตั้งตัวกรอง กดนี่คือลบรายชื่อทั้งหมด ' + rows.length
       + ' รายการ\nพิมพ์คำว่า  ลบ  เพื่อยืนยัน') !== 'ลบ') return;
@@ -5348,7 +5417,7 @@ $('btn-clearq').onclick = ()=>{
   const b = $('offl'); if(b) b.remove();
   toast('ล้างรายการค้างแล้ว'); renderAdmin();
 };
-['a-f-venue','a-f-status','a-f-entry','a-f-from','a-f-to'].forEach(id=> $(id).onchange = renderAdmin);
+['a-f-venue','a-f-status','a-f-entry','a-f-src','a-f-from','a-f-to'].forEach(id=> $(id).onchange = renderAdmin);
 $('a-status-btn').onclick = ()=>{
   const w = $('a-status-wrap'), on = w.classList.toggle('on');
   $('a-status-list').style.display = on ? 'block' : 'none';
