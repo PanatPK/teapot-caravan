@@ -928,6 +928,7 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
         <span>รายการ</span><span>เช้า</span><span>เย็น</span>
       </div>
       <div id="d-prizes"></div>
+      <p class="stnote warn" id="d-prize-warn" style="display:none;margin-top:10px"></p>
       <div class="sumline big" style="margin-top:12px">
         <span><span class="dot auto"></span>รวมของรางวัลทั้งวัน</span><b id="d-prize-total">0</b></div>
     </div>
@@ -942,6 +943,7 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
       <div id="d-extras"></div>
       <div class="sumline big" style="margin-top:12px">
         <span><span class="dot auto"></span>รวมของที่แจกเพิ่ม</span><b id="d-extra-total">0</b></div>
+      <p class="stnote warn" id="d-extra-off" style="display:none;margin-top:10px"></p>
       <p class="stnote warn" id="d-extra-warn" style="display:none;margin-top:10px"></p>
     </div>
 
@@ -3861,6 +3863,21 @@ let dayStamp = '';
 
 const prizeList = () => normList((CFG.gamePrizes && CFG.gamePrizes.length) ? CFG.gamePrizes : []);
 
+/* ---------- ชื่อที่เคยบันทึกไว้แต่ถูกถอดออกจากรายการแล้ว ----------
+   ของพวกนี้ยังอยู่ในฐานข้อมูลและยังถูกนับเข้ายอดรวมกับชีตอยู่
+   แต่เดิมไม่มีช่องให้เห็น เลยแก้หรือลบไม่ได้เลย ตัวเลขค้างอยู่อย่างนั้น
+   เอามาต่อท้ายรายการพร้อมป้ายกำกับ เฉพาะอันที่มีเลขไม่เป็นศูนย์      */
+function withOrphans(list, tally){
+  const seen = {};
+  list.forEach(v=>{ seen[stKey(v)] = 1; });
+  const more = Object.keys(tally || {}).filter(k=>{
+    if(!k || seen[stKey(k)]) return false;
+    const t = tally[k] || {};
+    return num(t.m) || num(t.e);
+  });
+  return list.concat(more);
+}
+
 function prizeSum(tally){
   let n = 0;
   Object.keys(tally || {}).forEach(k=>{
@@ -3879,13 +3896,16 @@ const extraList = () => [...new Set([].concat(giveList(), prizeList()))];
 
 function renderExtras(){
   const box = $('d-extras'); if(!box) return;
-  const list = extraList();
+  const base = extraList();
+  const list = withOrphans(base, extraTally);
   box.innerHTML = list.length
     ? list.map((v,i)=>{
         const t = extraTally[v] || {};
+        const off = i >= base.length;
         return `<div class="ing adm" style="margin-bottom:6px">
           <div class="r2" style="grid-template-columns:1fr 70px 70px">
-            <span style="align-self:center;font-size:14.5px">${esc(v)}</span>
+            <span style="align-self:center;font-size:14.5px">${esc(v)}${off
+              ? ' <span class="tag">ไม่อยู่ในรายการแล้ว</span>' : ''}</span>
             <input type="number" inputmode="numeric" min="0" value="${num(t.m)}" data-ex="${i}" data-r="m">
             <input type="number" inputmode="numeric" min="0" value="${num(t.e)}" data-ex="${i}" data-r="e">
           </div></div>`;
@@ -3902,6 +3922,7 @@ function renderExtras(){
     dayTotal();
   };
   $('d-extra-total').textContent = prizeSum(extraTally);
+  offListNote('d-extra-off', base, list, extraTally);
 }
 
 /* ---------- สรุปของที่แจกของวันนั้น ----------
@@ -3966,15 +3987,30 @@ function giveNoteText(iso, prizes, extras, more){
   return out.join('\n');
 }
 
+/* บอกให้ชัดว่ามีของค้างอยู่กี่ชิ้น ถ้าไม่บอก สตาฟเห็นป้ายเฉย ๆ ก็ไม่รู้ว่าต้องทำอะไร */
+function offListNote(id, base, list, tally){
+  const el = $(id); if(!el) return;
+  const off = list.slice(base.length);
+  if(!off.length){ el.style.display = 'none'; el.textContent = ''; return; }
+  const n = off.reduce((a,k)=> a + num((tally[k]||{}).m) + num((tally[k]||{}).e), 0);
+  el.style.display = 'block';
+  el.textContent = 'มีของที่เคยบันทึกไว้แต่ถูกถอดออกจากรายการแล้ว ' + off.length
+    + ' ชื่อ รวม ' + n + ' ชิ้น (' + off.join(', ') + ') ยอดนี้ยังถูกนับเข้ายอดรวมและขึ้นชีตอยู่'
+    + ' ถ้าลงผิดให้แก้เป็น 0 แล้วกดบันทึกวันนี้ แถวจะหายไปเอง';
+}
+
 function renderPrizes(){
   const box = $('d-prizes'); if(!box) return;
-  const list = prizeList();
+  const base = prizeList();
+  const list = withOrphans(base, prizeTally);
   box.innerHTML = list.length
     ? list.map((v,i)=>{
         const t = prizeTally[v] || {};
+        const off = i >= base.length;
         return `<div class="ing adm" style="margin-bottom:6px">
           <div class="r2" style="grid-template-columns:1fr 70px 70px">
-            <span style="align-self:center;font-size:14.5px">${esc(v)}</span>
+            <span style="align-self:center;font-size:14.5px">${esc(v)}${off
+              ? ' <span class="tag">ไม่อยู่ในรายการแล้ว</span>' : ''}</span>
             <input type="number" inputmode="numeric" min="0" value="${num(t.m)}" data-pz="${i}" data-r="m">
             <input type="number" inputmode="numeric" min="0" value="${num(t.e)}" data-pz="${i}" data-r="e">
           </div></div>`;
@@ -3988,9 +4024,12 @@ function renderPrizes(){
     prizeTally[name] = prizeTally[name] || {};
     prizeTally[name][r] = num(e.target.value);
     $('d-prize-total').textContent = prizeSum(prizeTally);
-    crossCheck();
+    /* เรียก dayTotal ด้วย ไม่งั้นช่องของที่แจกทั้งหมดกับตารางย่อยค้างเลขเก่า
+       จนกว่าจะไปแตะช่องอื่น เห็นเลขไม่ตรงกันระหว่างแก้ */
+    dayTotal();
   };
   $('d-prize-total').textContent = prizeSum(prizeTally);
+  offListNote('d-prize-warn', base, list, prizeTally);
 }
 
 /* เติมค่าลงฟอร์ม พร้อมย้ายของเก่าที่เคยเก็บเป็นช่องเดียวมาไว้ที่รอบเช้า
