@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แบบประเมินหลังจบงาน | QOOKID Creation</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f6fd,#0b1630);--card:light-dark(#fff,#13234a);--ink:light-dark(#0f1d3d,#eaf0ff);--mute:light-dark(#5a6889,#a8b5d6);--line:light-dark(#d9e2f3,#26386a);--blue:#1747b8;--blue2:light-dark(#e6eefc,#1c3266);--acc:#f08a24;--ok:#1d8a55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Anuphan,"IBM Plex Sans Thai",sans-serif;line-height:1.15;margin:0}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff;padding:28px 0 64px;position:relative;overflow:hidden}
+header .wrap{position:relative;z-index:1}
+header .brand{font-weight:600;font-size:14px;opacity:.85}
+header h1{font-size:clamp(30px,6vw,44px);margin:10px 0 8px}
+header p{margin:0;opacity:.9;max-width:34em}
+header svg{position:absolute;right:-30px;bottom:-24px;width:min(46vw,300px);opacity:.95}
+.tag{display:inline-block;background:#fff;color:var(--blue);font-size:13px;font-weight:600;border-radius:999px;padding:2px 12px;margin-top:14px}
+</style>
+<header>
+  <div class="wrap">
+    <div class="brand">QOOKID Creation</div>
+    <h1>แบบประเมินหลังจบงาน<br><span id="jobTitle">&nbsp;</span></h1>
+    <p>ช่วยให้คะแนนการทำงานของตัวเองและภาพรวมของงานนี้ ใช้เวลาประมาณ 3 นาที คำตอบทั้งหมดจะเก็บเป็นความลับ และใช้เพื่อปรับปรุงการทำงานในครั้งถัดไปเท่านั้น</p>
+    <span class="tag" id="jobTag" hidden></span>
+  </div>
+  <svg viewBox="0 0 300 220" aria-hidden="true">
+    <rect x="18" y="120" width="230" height="70" rx="12" fill="#fff"/>
+    <rect x="186" y="86" width="96" height="104" rx="12" fill="#e6eefc"/>
+    <rect x="200" y="100" width="62" height="40" rx="6" fill="#1747b8" opacity=".35"/>
+    <rect x="40" y="136" width="62" height="38" rx="4" fill="#1747b8" opacity=".18"/>
+    <rect x="112" y="136" width="62" height="38" rx="4" fill="#f08a24" opacity=".9"/>
+    <circle cx="70" cy="196" r="20" fill="#0f1d3d"/><circle cx="70" cy="196" r="8" fill="#d9e2f3"/>
+    <circle cx="236" cy="196" r="20" fill="#0f1d3d"/><circle cx="236" cy="196" r="8" fill="#d9e2f3"/>
+    <rect x="44" y="70" width="34" height="46" rx="6" fill="#fff"/><rect x="44" y="70" width="34" height="12" rx="4" fill="#f08a24"/>
+    <rect x="90" y="58" width="34" height="58" rx="6" fill="#fff"/><rect x="90" y="58" width="34" height="12" rx="4" fill="#9fb9f0"/>
+  </svg>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mute)}
+.track{flex:1;height:8px;background:var(--line);border-radius:9px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+main{margin-top:-40px;position:relative}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:14px}
+.card h2{font-size:20px;margin-bottom:4px;display:flex;gap:10px;align-items:center}
+.card h2 b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:14px;flex:none}
+.hint{color:var(--mute);font-size:14px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.full{grid-column:1/-1}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.card{padding:18px 15px}}
+label.f{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+input[type=text],input[type=date],select,textarea{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:84px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.pill input:focus-visible+span{outline:3px solid #9fb9f0;outline-offset:1px}
+.bad{color:#c2302a;font-size:13px}
+</style>
+<div class="bar"><div class="wrap"><span id="pText">ตอบแล้ว 0 จาก 0 ข้อ</span><div class="track"><i id="pBar"></i></div></div></div>
+
+<main class="wrap">
+<section class="card" id="msg" hidden></section>
+<div id="demoBanner" class="card" hidden style="background:#fff4d6;color:#7a5600;border-color:#f1d58a">โหมดทดลอง คำตอบเก็บในเครื่องนี้เท่านั้น</div>
+<form id="form" novalidate hidden>
+
+  <section class="card">
+    <h2><b>1</b>ข้อมูลผู้ประเมิน</h2>
+    <p class="hint">ไม่ต้องใส่ชื่อจริง ใช้ชื่อเล่นที่ทีมเรียก</p>
+    <div class="grid">
+      <div><label class="f" for="nick">ชื่อเล่น</label><input type="text" id="nick" autocomplete="nickname"></div>
+      <div><label class="f" for="role">ตำแหน่งในงาน</label><input type="text" id="role"></div>
+    </div>
+  </section>
+
+<style>
+.q{padding:14px 0;border-top:1px solid var(--line)}
+.q:first-of-type{border-top:0;padding-top:4px}
+.q p{margin:0 0 8px;font-weight:500}
+.rate{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.rate label{position:relative}
+.rate input,.pill input{position:absolute;opacity:0;pointer-events:none}
+.rate span{display:grid;place-items:center;height:44px;border:1px solid var(--line);border-radius:10px;font-weight:600;cursor:pointer;background:var(--card)}
+.rate input:checked+span{background:var(--blue);border-color:var(--blue);color:#fff}
+.rate input:focus-visible+span{outline:3px solid #9fb9f0}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{position:relative}
+.pill span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card)}
+.pill input:checked+span{background:var(--blue2);border-color:var(--blue);color:var(--blue);font-weight:600}
+:root[data-theme=dark] .pill input:checked+span{color:#cfdcff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .pill input:checked+span{color:#cfdcff}}
+</style>
+  <section class="card">
+    <h2><b>2</b>การทำงานของตัวเอง</h2>
+    <p class="hint">1 = ต้องปรับปรุง &nbsp; 5 = ทำได้ดีมาก ตอบตามจริง ไม่มีผลกับค่าตอบแทน</p>
+    <div id="self"></div>
+  </section>
+
+  <section class="card">
+    <h2><b>3</b>การจัดงานรอบนี้</h2>
+    <p class="hint">ให้คะแนนภาพรวมของสิ่งที่บริษัทและหัวหน้าทีมจัดให้ตลอดงาน</p>
+    <div id="org"></div>
+  </section>
+
+  <section class="card">
+    <h2><b>4</b>หน้างานและข้อเสนอแนะ</h2>
+    <div class="q"><p>คนในงานตอบรับเป็นอย่างไร</p><div class="pills" id="crowd"></div></div>
+    <div class="q"><p>ปัญหาที่เจอ <span class="hint">(เลือกได้หลายข้อ)</span></p><div class="pills" id="issues"></div>
+      <label class="f" for="issueDetail" style="margin-top:12px">รายละเอียดปัญหา <span class="hint">(ถ้ามี)</span></label>
+      <textarea id="issueDetail" placeholder="เล่าเพิ่มว่าเกิดอะไรขึ้น ที่จุดไหน แก้ไขไปอย่างไร"></textarea></div>
+    <div class="q"><label class="f" for="faq">ลูกค้าหรือคนในงานถามอะไรบ่อย</label><textarea id="faq" placeholder="เช่น สินค้านี้ซื้อได้ที่ไหน ใช้ยังไง"></textarea></div>
+    <div class="q"><div class="grid">
+      <div><label class="f" for="praise">เพื่อนร่วมทีมที่อยากชื่นชม</label><input type="text" id="praise" placeholder="ชื่อเล่น"></div>
+      <div><label class="f" for="praiseWhy">เพราะอะไร</label><input type="text" id="praiseWhy"></div>
+    </div></div>
+    <div class="q"><label class="f" for="idea">อยากให้ครั้งถัดไปปรับอะไร</label><textarea id="idea"></textarea></div>
+    <div class="q"><p>อยากร่วมงานกับทีมอีกไหม</p><div class="pills" id="again"></div></div>
+  </section>
+
+<style>
+.send{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 40px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;min-height:48px;padding:0 26px;cursor:pointer}
+.primary{background:var(--acc);color:#fff;font-size:17px}
+.ghost{background:transparent;color:var(--blue);border:1px solid var(--line)}
+</style>
+  <div class="send"><button class="primary" type="submit">ส่งแบบประเมิน</button><span class="bad" id="err"></span></div>
+</form>
+
+<style>
+#done{display:none}
+#done.show{display:block}
+.thanks{text-align:center;padding:10px 0 4px}
+.thanks .tick{width:60px;height:60px;border-radius:50%;background:#e3f4ea;color:var(--ok);display:inline-grid;place-items:center;font-size:30px;font-weight:700}
+.thanks h2{font-size:26px;margin:12px 0 4px}
+.sum{margin-top:18px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.row .t{height:12px;background:var(--line);border-radius:9px;overflow:hidden}
+.row .t i{display:block;height:100%;background:var(--blue)}
+.row b{text-align:right}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.big div{background:var(--blue2);border-radius:12px;padding:14px}
+.big span{font-size:14px;color:var(--mute)}
+.big strong{display:block;font:700 34px/1.1 Anuphan,sans-serif;color:var(--blue)}
+:root[data-theme=dark] .big strong{color:#cfdcff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .big strong{color:#cfdcff}}
+</style>
+<section class="card" id="done" aria-live="polite">
+  <div class="thanks"><div class="tick">✓</div><h2>ขอบคุณที่ช่วยประเมิน</h2><p class="hint" id="doneSub" style="margin:0"></p></div>
+  <div class="big"><div><span>คะแนนตัวเองเฉลี่ย</span><strong id="avgSelf"></strong></div><div><span>คะแนนการจัดงานเฉลี่ย</span><strong id="avgOrg"></strong></div></div>
+  <div class="sum" id="sumRows"></div>
+  <p class="hint" style="margin:14px 0 0;text-align:center">ส่งคำตอบเรียบร้อยแล้ว ปิดหน้านี้ได้เลย</p>
+</section>
+</main>
+
+<script src="store.js"></script>
+<script src="config.js" onerror="void 0"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="eval-questions.js"></script>
+<script>
+(async function () {
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const { SELF, ORG, PILLS } = window.EVAL;
+
+let db = null;
+if (window.FIREBASE_CONFIG && window.firebase) {
+  try { firebase.initializeApp(window.FIREBASE_CONFIG); db = firebase.firestore(); } catch (e) { console.error(e); }
+}
+if (!db) $("demoBanner").hidden = false;
+const S = makeStore(db);
+const showMsg = (html) => { $("msg").innerHTML = html; $("msg").hidden = false; $("form").hidden = true; };
+
+const t = new URLSearchParams(location.search).get("t");
+if (!t) return showMsg("<p style='margin:0'>ลิงก์ไม่ถูกต้อง กรุณาใช้ลิงก์ที่ได้รับจากบริษัท</p>");
+let a;
+try { a = await S.get("assignments", t); } catch (e) { console.error(e); return showMsg("<p style='margin:0'>โหลดข้อมูลไม่ได้ ลองใหม่อีกครั้ง</p>"); }
+if (!a) return showMsg("<p style='margin:0'>ไม่พบลิงก์นี้ อาจถูกยกเลิกแล้ว กรุณาติดต่อบริษัท</p>");
+
+$("jobTitle").textContent = a.jobName || "";
+$("jobTag").textContent = Pay.range(a.jobStart, a.jobEnd) + (a.location ? "  " + a.location : "");
+$("jobTag").hidden = false;
+document.title = "แบบประเมิน " + (a.jobName || "") + " | QOOKID Creation";
+if (a.evalAt) return showMsg(`<div class="thanks"><div class="tick">✓</div><h2>ส่งแบบประเมินงานนี้แล้ว</h2>
+  <p class="hint" style="margin:0">เมื่อ ${esc(new Date(a.evalAt).toLocaleString("th-TH", { dateStyle: "long", timeStyle: "short" }))} ขอบคุณครับ</p></div>`);
+$("form").hidden = false;
+
+const rateBlock = (list) => list.map(([id, txt]) => `
+  <div class="q" role="radiogroup" aria-label="${esc(txt)}"><p>${esc(txt)}</p>
+    <div class="rate">${[1, 2, 3, 4, 5].map((n) =>
+      `<label><input type="radio" name="${id}" id="${id}_${n}" value="${n}"><span>${n}</span></label>`).join("")}</div>
+    <div class="scale"><span>ต้องปรับปรุง</span><span>ดีมาก</span></div></div>`).join("");
+$("self").innerHTML = rateBlock(SELF);
+$("org").innerHTML = rateBlock(ORG);
+Object.entries(PILLS).forEach(([k, p]) => {
+  $(k).innerHTML = p.items.map((x, i) =>
+    `<label class="pill"><input type="${p.type}" name="${k}" id="${k}_${i}" value="${esc(x)}"><span>${esc(x)}</span></label>`).join("");
+});
+$("issues").addEventListener("change", (e) => {
+  const none = e.target.value === "ไม่มีปัญหา";
+  document.querySelectorAll("[name=issues]").forEach((c) => {
+    if (none && e.target.checked && c !== e.target) c.checked = false;
+    if (!none && e.target.checked && c.value === "ไม่มีปัญหา") c.checked = false;
+  });
+});
+$("nick").value = a.nickname || ""; $("role").value = a.role || "";
+
+const REQUIRED = ["nick", "role"], RATED = [...SELF, ...ORG].map((x) => x[0]);
+const picked = (name) => { const r = document.querySelector(`[name="${name}"]:checked`); return r ? r.value : ""; };
+function progress() {
+  const total = REQUIRED.length + RATED.length + 2;
+  const done = REQUIRED.filter((i) => $(i).value.trim()).length + RATED.filter(picked).length + (picked("crowd") ? 1 : 0) + (picked("again") ? 1 : 0);
+  $("pText").textContent = `ตอบแล้ว ${done} จาก ${total} ข้อ`;
+  $("pBar").style.width = (done / total * 100) + "%";
+}
+function state() {
+  const s = {};
+  document.querySelectorAll("#form input, #form select, #form textarea").forEach((e) => {
+    if (e.type === "radio") { if (e.checked) s[e.name] = e.value; }
+    else if (e.type === "checkbox") { if (e.checked) (s[e.name] ||= []).push(e.value); }
+    else s[e.id] = e.value;
+  });
+  return s;
+}
+function restore(s) {
+  document.querySelectorAll("#form input, #form select, #form textarea").forEach((e) => {
+    if (e.type === "radio") e.checked = s[e.name] === e.value;
+    else if (e.type === "checkbox") e.checked = (s[e.name] || []).includes(e.value);
+    else if (s[e.id] != null) e.value = s[e.id];
+  });
+}
+// เก็บคำตอบที่กรอกค้างไว้ในเครื่อง เผื่อปิดหน้าไปก่อนส่ง
+const KEY = "eval_draft_" + t;
+try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d) restore(d); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state())); } catch {} };
+$("form").addEventListener("input", () => { progress(); save(); });
+$("form").addEventListener("change", () => { progress(); save(); });
+progress();
+
+const avg = (ids, s) => { const v = ids.map((i) => +s[i]).filter(Boolean); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
+let sending = false;
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault(); if (sending) return;
+  const s = state();
+  const miss = [...REQUIRED.filter((i) => !String(s[i] || "").trim()), ...RATED.filter((i) => !s[i])];
+  if (miss.length) {
+    $("err").textContent = `ยังเหลือ ${miss.length} ข้อที่ต้องตอบ`;
+    const el = $(miss[0]) || $(miss[0] + "_1");
+    el.closest(".q, div").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  $("err").textContent = ""; sending = true;
+  const btn = $("form").querySelector("button[type=submit]"); btn.disabled = true; btn.textContent = "กำลังส่ง...";
+  const now = new Date().toISOString();
+  const answers = {}; RATED.forEach((k) => (answers[k] = Number(s[k])));
+  const doc = {
+    jobId: a.jobId, jobName: a.jobName || "", docNo: a.docNo || "", nickname: s.nick.trim(), role: s.role.trim(),
+    answers, crowd: s.crowd || "", issues: s.issues || [], issueDetail: (s.issueDetail || "").trim(), faq: (s.faq || "").trim(),
+    praise: (s.praise || "").trim(), praiseWhy: (s.praiseWhy || "").trim(), idea: (s.idea || "").trim(), again: s.again || "",
+    version: window.EVAL.version, createdAt: now
+  };
+  try {
+    if (db) {
+      const batch = db.batch();
+      batch.set(db.collection("evaluations").doc(t), doc);
+      batch.update(db.collection("assignments").doc(t), { evalAt: now });
+      await batch.commit();
+    } else { await S.set("evaluations", t, doc); await S.update("assignments", t, { evalAt: now }); }
+    try { localStorage.removeItem(KEY); } catch {}
+  } catch (ex) {
+    console.error(ex); $("err").textContent = "ส่งไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง";
+    sending = false; btn.disabled = false; btn.textContent = "ส่งแบบประเมิน"; return;
+  }
+  $("avgSelf").textContent = avg(SELF.map((x) => x[0]), s).toFixed(1) + " / 5";
+  $("avgOrg").textContent = avg(ORG.map((x) => x[0]), s).toFixed(1) + " / 5";
+  $("doneSub").textContent = [s.nick, s.role].filter(Boolean).join(" / ");
+  $("sumRows").innerHTML = [...SELF, ...ORG].map(([id, , label]) =>
+    `<div class="row"><span>${esc(label)}</span><div class="t"><i style="width:${s[id] * 20}%"></i></div><b>${s[id]}</b></div>`).join("");
+  $("form").hidden = true; $("done").classList.add("show");
+  $("done").scrollIntoView({ behavior: "smooth" });
+});
+})();
+</script>
+
+</body>
+</html>
