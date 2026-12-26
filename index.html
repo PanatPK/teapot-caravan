@@ -2547,18 +2547,25 @@ function renderAdmin(){
       ? '<b class="manual">ชื่อสีน้ำเงิน</b> คือรายชื่อที่ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน '
         + mN + ' คน · ลูกค้าสแกนเอง ' + sN + ' คน · กรองดูทีละกลุ่มได้ที่ช่อง ทุกที่มา'
       : '';
-  /* รายการแลกที่โยงกลับไปหาชื่อไม่ได้ บอกให้รู้ ไม่งั้นยอดสองที่ไม่ตรงแล้วหาไม่เจอ */
-  const orp = orphanTrades();
+  /* กางให้เห็นว่ายอดรายการแลกกับยอดคนต่างกันเพราะอะไร จะได้ไม่ต้องไปไล่เอง */
+  const au = tradeAudit();
   const ow = $('a-orphan');
   if(ow){
-    ow.style.display = orp.length ? 'block' : 'none';
-    ow.textContent = orp.length
-      ? 'มีรายการแลก ' + orp.length + ' รายการที่โยงกลับไปหาชื่อในระบบไม่ได้ '
-        + 'เกิดจากบันทึกตอนไม่มีสัญญาณในรอบก่อนหน้า ยอดแลกในชีตจึงมากกว่าจำนวนชื่อที่ติ๊กแลกอยู่ '
-        + orp.length + ' ราย รายการพวกนี้ยังนับเข้ายอดรวมและอยู่ท้ายไฟล์ CSV '
-        + '(' + orp.map(t=> (t.leadName || 'ไม่ระบุชื่อ') + ' ' + (t.day || '')).slice(0,8).join(' · ')
-        + (orp.length > 8 ? ' และอีก ' + (orp.length - 8) + ' ราย' : '') + ')'
-      : '';
+    const off = au.extra + au.orphan.length;
+    ow.style.display = off ? 'block' : 'none';
+    if(off){
+      const nm = x => (x.lead && x.lead.name) || x.leadName || 'ไม่ระบุชื่อ';
+      const bits = ['รายการแลกทั้งหมด ' + au.records + ' รายการ มาจาก ' + au.people
+        + ' คน ยอดในชีตนับเป็นรายการ ส่วนตารางนี้นับเป็นคน จึงต่างกัน ' + off];
+      if(au.extra) bits.push('บันทึกซ้ำคนเดิม ' + au.extra + ' รายการ จาก '
+        + au.dup.length + ' คน (' + au.dup.slice(0,6).map(x=> nm(x) + ' ' + x.list.length + ' ครั้ง').join(' · ')
+        + (au.dup.length > 6 ? ' และอีก ' + (au.dup.length - 6) + ' คน' : '') + ')');
+      if(au.orphan.length) bits.push('หาชื่อเจ้าของไม่เจอ ' + au.orphan.length + ' รายการ ('
+        + au.orphan.map(t=> (t.leadName || 'ไม่ระบุชื่อ') + ' ' + (t.day || '')).slice(0,6).join(' · ')
+        + (au.orphan.length > 6 ? ' และอีก ' + (au.orphan.length - 6) + ' รายการ' : '')
+        + ') รายการพวกนี้อยู่ท้ายไฟล์ CSV');
+      ow.textContent = bits.join(' · ');
+    }else ow.textContent = '';
   }
   $('a-more').textContent = rows.length > 50
     ? `แสดง 50 รายการล่าสุดจากทั้งหมด ${rows.length} รายการ ดาวน์โหลด CSV เพื่อดูครบ` : '';
@@ -4527,6 +4534,29 @@ const tradeLead = t => (t && (leadById(t.leadId) || leadById(t.leadRef))) || nul
 /* รายการแลกที่หาเจ้าของไม่เจอ เกิดจากบันทึกตอนไม่มีสัญญาณในรอบก่อน ๆ
    ยังนับเข้ายอดรวมเหมือนเดิม แต่โยงกลับไปหาชื่อไม่ได้ */
 const orphanTrades = () => trades.filter(t=> !tradeLead(t));
+
+/* กระทบยอดรายการแลกกับจำนวนคน สองเลขนี้ไม่เท่ากันได้สองสาเหตุ
+   คนเดียวถูกบันทึกหลายครั้ง กับรายการที่หาชื่อเจ้าของไม่เจอ
+   ชีตนับเป็นรายการ ส่วนตารางรายชื่อนับเป็นคน เลยต้องกางให้เห็นว่าต่างกันตรงไหน */
+function tradeAudit(){
+  const by = new Map();
+  const orphan = [];
+  trades.forEach(t=>{
+    const l = tradeLead(t);
+    if(!l){ orphan.push(t); return; }
+    const k = leadKeys(l)[0] || '';
+    if(!by.has(k)) by.set(k, { lead:l, list:[] });
+    by.get(k).list.push(t);
+  });
+  const dup = [...by.values()].filter(x=> x.list.length > 1);
+  return {
+    records: trades.length,
+    linked:  trades.length - orphan.length,
+    people:  by.size,
+    extra:   dup.reduce((a,x)=> a + x.list.length - 1, 0),
+    dup, orphan
+  };
+}
 
 function tradeDay(t){
   const l = tradeLead(t);
