@@ -678,6 +678,7 @@ a.btn{text-decoration:none;text-align:center;box-sizing:border-box}
         </div>
         <div class="scroll"><table class="tbl" id="a-table"></table></div>
         <p class="tot" id="a-manual-note"></p>
+        <p class="stnote warn" id="a-orphan" style="display:none"></p>
         <p class="tot" id="a-more"></p>
         <div class="brow">
           <button class="btn" id="btn-csv">ดาวน์โหลด CSV</button>
@@ -1341,6 +1342,11 @@ async function initFirebase(){
 
 function queuePush(col,data){ const q = LS.get('queue',[]); q.push({col,data}); LS.set('queue',q); }
 
+/* รหัสถาวรของคนหนึ่งคน สร้างตั้งแต่ในเครื่องก่อนส่ง
+   ลงตอนไม่มีสัญญาณแล้วค่อยส่งทีหลัง ไอดีจากเซิร์ฟเวอร์จะเปลี่ยน แต่รหัสนี้ไม่เปลี่ยน
+   รายการแลกอ้างรหัสนี้ไว้ด้วย ยอดในชีตกับรายชื่อจึงตรงกันเสมอ */
+const newRef = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+
 async function send(col,data){
   if(db && navigator.onLine){
     try{ const ref = await FS.addDoc(FS.collection(db,col), data); return ref.id; }
@@ -1783,6 +1789,7 @@ async function submitRegister(){
   const btn = $('btn-submit'); btn.disabled = true; btn.textContent = T('กำลังบันทึก…');
 
   const lead = {
+    ref:       newRef(),
     name, phone, venue,
     status:    chosenStatus,
     brandSweet: bSweet,
@@ -2427,8 +2434,9 @@ function renderAdmin(){
   /* ---------- แลกแล้ว ----------
      ช่องใหญ่โชว์เฉพาะร้านเครื่องดื่มเหมือนช่องเจ้าของร้าน จะได้อ่านคู่กันได้ตรง ๆ
      ว่าร้านเครื่องดื่มที่เก็บมาได้ แลกของไปแล้วกี่ราย                      */
-  const tradedIds = new Set(trades.map(t=>t.leadId));
-  const didTrade  = l => tradedIds.has(l._id || l.localId);
+  const tradedIds = new Set();
+  trades.forEach(t=>{ if(t.leadId) tradedIds.add(t.leadId); if(t.leadRef) tradedIds.add(t.leadRef); });
+  const didTrade  = l => leadKeys(l).some(k=> tradedIds.has(k));
   const tradeAll  = rows.filter(didTrade).length;
   const tradeMain = rows.filter(l=> (l.status||'').trim() === main && didTrade(l)).length;
   $('a-trade-label').textContent = main ? 'แลกแล้ว · ' + main : 'แลกแล้ว';
@@ -2539,6 +2547,19 @@ function renderAdmin(){
       ? '<b class="manual">ชื่อสีน้ำเงิน</b> คือรายชื่อที่ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน '
         + mN + ' คน · ลูกค้าสแกนเอง ' + sN + ' คน · กรองดูทีละกลุ่มได้ที่ช่อง ทุกที่มา'
       : '';
+  /* รายการแลกที่โยงกลับไปหาชื่อไม่ได้ บอกให้รู้ ไม่งั้นยอดสองที่ไม่ตรงแล้วหาไม่เจอ */
+  const orp = orphanTrades();
+  const ow = $('a-orphan');
+  if(ow){
+    ow.style.display = orp.length ? 'block' : 'none';
+    ow.textContent = orp.length
+      ? 'มีรายการแลก ' + orp.length + ' รายการที่โยงกลับไปหาชื่อในระบบไม่ได้ '
+        + 'เกิดจากบันทึกตอนไม่มีสัญญาณในรอบก่อนหน้า ยอดแลกในชีตจึงมากกว่าจำนวนชื่อที่ติ๊กแลกอยู่ '
+        + orp.length + ' ราย รายการพวกนี้ยังนับเข้ายอดรวมและอยู่ท้ายไฟล์ CSV '
+        + '(' + orp.map(t=> (t.leadName || 'ไม่ระบุชื่อ') + ' ' + (t.day || '')).slice(0,8).join(' · ')
+        + (orp.length > 8 ? ' และอีก ' + (orp.length - 8) + ' ราย' : '') + ')'
+      : '';
+  }
   $('a-more').textContent = rows.length > 50
     ? `แสดง 50 รายการล่าสุดจากทั้งหมด ${rows.length} รายการ ดาวน์โหลด CSV เพื่อดูครบ` : '';
 }
@@ -2621,7 +2642,7 @@ async function saveLeadEdit(){
   const day   = $('le-day').value;
   const wasDay = dayOf(editLead);
   const wasEntry = editLead.entry || '';
-  const wasTrades = trades.filter(t => t.leadId === (editLead._id || editLead.localId)).length;
+  const wasTrades = trades.filter(t => sameLead(t, editLead)).length;
   /* ติ๊กไว้ = ทีมเก็บมาเอง ไม่ติ๊ก = มาจากการสแกน
      ใช้ย้อนไปติดธงให้รายชื่อที่คีย์ไว้ก่อนมีฟีเจอร์นี้ได้ด้วย */
   const source = $('le-manual').checked ? 'manual' : '';
@@ -2659,7 +2680,7 @@ async function saveLeadEdit(){
                       broughtList:brought, givenList:given, premiumList:[],
                       brought: brought[0] || '', given: given[0] || '',
                       premium: '', brand: tbrand };
-    const mineTr = trades.filter(t => t.leadId === key);
+    const mineTr = trades.filter(t => sameLead(t, editLead));
     if(mineTr.length){
       await Promise.all(mineTr.map(async t=>{
         Object.assign(t, trPatch);
@@ -2671,7 +2692,8 @@ async function saveLeadEdit(){
     }else if(given.length || brought.length){
       /* ยังไม่เคยมีรายการแลก แต่เพิ่งติ๊กของให้ สร้างรายการใหม่ให้เลย
          จะได้ไม่ต้องไปเปิดหน้าโต๊ะแลกของซ้ำอีกรอบ                      */
-      const tr = Object.assign({ leadId:key, createdAt:new Date().toISOString() }, trPatch);
+      const tr = Object.assign({ leadId:key, leadRef: editLead.ref || key,
+                                 createdAt:new Date().toISOString() }, trPatch);
       if(db){ try{ await FS.addDoc(FS.collection(db, COL.trades), tr); }catch(e){ console.warn(e); } }
       trades.push(tr);
     }
@@ -3084,6 +3106,14 @@ function downloadCSV(){
       (tradeOf(l)||{}).brought || '', (tradeOf(l)||{}).given || '', (tradeOf(l)||{}).premium || ''
     ].map(esc2).join(',');
   });
+  /* รายการแลกที่หาชื่อเจ้าของไม่เจอ ต่อท้ายไว้ด้วย ไม่งั้นยอดใน CSV
+     จะน้อยกว่ายอดแลกในชีต แล้วคนเอาไปทำรายงานจะงงว่าเลขไม่ตรง */
+  orphanTrades().forEach(t=>{
+    body.push([ t.day || '', '', (t.leadName || '') + ' (ไม่มีชื่อในระบบ)', 'แลกที่โต๊ะ',
+      '', normVenue(t.venue), '', '', '', '',
+      listOf(t,'brought').join(' + '), listOf(t,'given').join(' + '), ''
+    ].map(esc2).join(','));
+  });
   const csv = '﻿' + [head.map(esc2).join(','), ...body].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
@@ -3116,7 +3146,8 @@ function openTrade(){
 function drawTradeList(){
   const q = ($('tr-search').value || '').trim().toLowerCase();
   const today = todayISO();
-  const done = new Set(trades.map(t=>t.leadId));
+  const done = new Set();
+  trades.forEach(t=>{ if(t.leadId) done.add(t.leadId); if(t.leadRef) done.add(t.leadRef); });
   const match = l => !q || (l.name||'').toLowerCase().includes(q) || (l.phone||'').includes(q);
   const pool  = q ? leads : leads.filter(l => dayOf(l) === today);
   const list  = pool.filter(match).slice(0, 400);
@@ -3126,7 +3157,7 @@ function drawTradeList(){
   $('tr-count').innerHTML = (q
     ? 'ค้นเจอ ' + list.length + ' คน จากทุกวัน'
     : 'ลงทะเบียนวันนี้ ' + todayN + ' คน แลกแล้ว '
-      + leads.filter(l => dayOf(l) === today && done.has(l._id || l.localId)).length + ' คน'
+      + leads.filter(l => dayOf(l) === today && leadKeys(l).some(k=> done.has(k))).length + ' คน'
       + (list.length < todayN ? ' · แสดง ' + list.length + ' คนแรก' : ''))
     + (manualN ? ' · <b class="manual">ชื่อสีน้ำเงิน</b> คือรายชื่อที่ทีมเก็บมาเอง ' + manualN + ' คน' : '');
 
@@ -3297,11 +3328,13 @@ function regGiftGot(l, who){
 }
 function regGiftPeople(L, T){
   const g = regGift(); if(!g) return [];
-  const already = {};
+  const already = new Set();
   (T || []).forEach(t=>{
-    if(t.leadId && givenAll(t).indexOf(g.item) >= 0) already[t.leadId] = 1;
+    if(givenAll(t).indexOf(g.item) < 0) return;
+    if(t.leadId)  already.add(t.leadId);
+    if(t.leadRef) already.add(t.leadRef);
   });
-  return (L || []).filter(l=> regGiftGot(l, g.who) && !already[l._id || l.localId]);
+  return (L || []).filter(l=> regGiftGot(l, g.who) && !leadKeys(l).some(k=> already.has(k)));
 }
 
 /* ---------- นับของที่แจกไปแล้วทั้งทริป ----------
@@ -3353,7 +3386,7 @@ function renderWho(){
   leads.forEach(l=>{ if(l.source === 'manual') nManual++; else nScan++; });
 
   trades.forEach(t=>{
-    const l = t.leadId ? leadById(t.leadId) : null;
+    const l = tradeLead(t);
     const into = (l && l.source === 'manual') ? manual : scan;
     givenAll(t).forEach(v=>{ const k = String(v).trim(); if(k) into[k] = (into[k]||0)+1; });
   });
@@ -3701,6 +3734,7 @@ async function saveNewLead(){
     /* ธงบอกว่ารายชื่อนี้ทีมเดินเก็บมาเอง ไม่ได้มาจากการสแกน
        ใช้โชว์เป็นตัวหนังสือสีน้ำเงินในรายชื่อ ยอดยังนับรวมเป็นก้อนเดียวเหมือนเดิม */
     source:    'manual',
+    ref:       newRef(),
     createdAt: new Date().toISOString()
   };
   try{
@@ -3712,6 +3746,7 @@ async function saveNewLead(){
     /* บันทึกรายการแลกต่อให้เลยในครั้งเดียว ไม่ต้องเด้งไปอีกหน้า */
     const tr = {
       leadId:   rec._id || rec.localId,
+      leadRef:  rec.ref || '',
       leadName: name,
       entry:    lead.entry,
       venue:    lead.venue,
@@ -3758,7 +3793,7 @@ function pickLead(id){
 
   /* คนนี้เคยบันทึกแลกไปแล้วหรือยัง บันทึกซ้ำได้ แต่ต้องรู้ตัวว่ากำลังซ้ำ
      ไม่งั้นยอดแลกของจริงกับยอดพรีเมียมจะเกินของที่แจกไปจริง */
-  const mine = trades.filter(t => t.leadId === (trLead._id || trLead.localId));
+  const mine = trades.filter(t => sameLead(t, trLead));
   const w = $('tr-warn');
   if(mine.length){
     w.style.display = 'block';
@@ -3783,6 +3818,7 @@ async function saveTrade(){
   if(!trLead) return;
   const rec = {
     leadId:   trLead._id || trLead.localId,
+    leadRef:  trLead.ref || '',
     leadName: trLead.name || '',
     entry:    trLead.entry || '',
     venue:    trLead.venue || '',
@@ -4464,18 +4500,36 @@ const dayLeads  = iso => leads.filter(l => dayOf(l) === iso);
    ทั้งที่คนนั้นลงทะเบียนคืนก่อน ยอดลงทะเบียนกับยอดแลกเลยไม่ตรงแถวกัน
    เทียบจากคนก่อน ไม่เจอคนค่อยใช้วันที่ติดมากับรายการ                   */
 /* ดัชนีคนตามไอดี สร้างใหม่เมื่อรายชื่อเปลี่ยน ไม่ไล่หาทีละรายการทุกครั้ง
-   หน้ารายงานเรียกฟังก์ชันนี้หลายพันรอบ ถ้าไล่หาตรง ๆ จะหน่วงเห็นได้ชัด */
+   หน้ารายงานเรียกฟังก์ชันนี้หลายพันรอบ ถ้าไล่หาตรง ๆ จะหน่วงเห็นได้ชัด
+   เก็บทุกไอดีที่คนคนหนึ่งเคยมี เพราะคนที่ลงตอนไม่มีสัญญาณจะได้ไอดีใหม่
+   ตอนส่งขึ้นเซิร์ฟเวอร์ ถ้าเทียบแค่ไอดีเดียวรายการแลกจะหลุดจากชื่อ */
 let leadIdx = null, leadIdxN = -1;
 function leadById(id){
   if(!leadIdx || leadIdxN !== leads.length){
-    leadIdx = {}; leads.forEach(l=>{ leadIdx[l._id || l.localId] = l; });
+    leadIdx = {};
+    leads.forEach(l=> leadKeys(l).forEach(k=>{ if(!(k in leadIdx)) leadIdx[k] = l; }));
     leadIdxN = leads.length;
   }
-  return leadIdx[id] || null;
+  return id ? (leadIdx[id] || null) : null;
 }
+/* คนคนเดียวกันอ้างได้หลายไอดี ไอดีบนเซิร์ฟเวอร์ ไอดีในเครื่อง และรหัสถาวร */
+function leadKeys(l){
+  return [l && l._id, l && l.localId, l && l.ref].filter(Boolean);
+}
+/* รายการแลกชิ้นนี้เป็นของคนนี้หรือเปล่า เทียบทั้งไอดีเก่าและรหัสถาวร */
+function sameLead(t, l){
+  if(!t || !l) return false;
+  const k = leadKeys(l);
+  return (t.leadId  && k.indexOf(t.leadId)  >= 0)
+      || (t.leadRef && k.indexOf(t.leadRef) >= 0);
+}
+const tradeLead = t => (t && (leadById(t.leadId) || leadById(t.leadRef))) || null;
+/* รายการแลกที่หาเจ้าของไม่เจอ เกิดจากบันทึกตอนไม่มีสัญญาณในรอบก่อน ๆ
+   ยังนับเข้ายอดรวมเหมือนเดิม แต่โยงกลับไปหาชื่อไม่ได้ */
+const orphanTrades = () => trades.filter(t=> !tradeLead(t));
 
 function tradeDay(t){
-  const l = t && t.leadId ? leadById(t.leadId) : null;
+  const l = tradeLead(t);
   return l ? dayOf(l) : dayOf(t);
 }
 const dayTrades = iso => trades.filter(t => tradeDay(t) === iso);
@@ -4794,7 +4848,7 @@ function roundOf(l){
   return (isNaN(t) || t.getHours() < 14) ? 'เช้า' : 'เย็น';
 }
 
-function tradeOf(l){ return trades.find(t => t.leadId === (l._id || l.localId)) || null; }
+function tradeOf(l){ return trades.find(t => sameLead(t, l)) || null; }
 
 function tradeLine(l){
   const t = tradeOf(l);
